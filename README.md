@@ -26,13 +26,13 @@ Choose **Classic** to race all four pawns home or **Sprint** to win with the fir
 
 Use the layers button to switch between 3D and top view. Devices without WebGL 2 use a top-down canvas board.
 
-Roll a six to leave base. If there’s only one legal move, the game makes it for you after the die settles. Your pawns at the same spot count as one choice, including those still in base. If you have a choice, tap a glowing pawn or use Tab and Enter. If no pawn can move, the turn passes immediately.
+The die tumbles for two seconds before revealing the result. Roll a six to leave base. If there’s only one legal move, the game makes it for you after the die settles. Your pawns at the same spot count as one choice, including those still in base. If you have a choice, tap a glowing pawn or use Tab and Enter. If no pawn can move, the turn passes as soon as the result appears.
 
 Stars protect all pawns on that square. Landing on opponents on other shared squares returns them to base. Sixes, captures and exact finishes give another roll. A third consecutive six ends your turn. Open Stats for rolls, sixes, captures and the last six moves.
 
 Online, you have 30 seconds to roll or choose between moves. After that, the server plays the action for you. A bot covers disconnected seats. The browser retries interrupted matches automatically with the microphone off. You can also rejoin the same room from the original tab. The host can start a rematch after a win.
 
-On smaller phones, tap **Players** to open the player list. Tap the tomato beside a player to throw it at them. In online games, open Chat to send a reaction or short preset phrase.
+On smaller phones, tap **Players** to open the player list. Tap the tomato beside a player to throw it at them. Everyone sees the splat on the target’s avatar. The target also gets a half-second red splash over their screen. Local pass-and-play shows it on the shared screen. In online games, open Chat to send a reaction or short preset phrase.
 
 ## Sound and voice
 

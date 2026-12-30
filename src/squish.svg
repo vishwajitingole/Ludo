@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 284">
+  <defs>
+    <radialGradient id="pulp" cx=".48" cy=".37" r=".58">
+      <stop stop-color="#ff7420"/>
+      <stop offset=".52" stop-color="#ff3215"/>
+      <stop offset=".87" stop-color="#de091c"/>
+      <stop offset="1" stop-color="#b00525"/>
+    </radialGradient>
+  </defs>
+  <g fill="url(#pulp)" stroke="#930d23" stroke-width="4" stroke-linejoin="round">
+    <path d="M55 143C83 135 88 118 63 107L30 92Q11 80 25 70C41 60 79 107 100 91C116 77 80 58 91 43C105 26 124 88 147 73C160 62 132 14 153 12C169 9 164 70 193 66C224 63 229 28 242 34C264 42 220 81 246 86C268 92 300 38 315 53C332 71 266 97 282 112C294 124 342 92 347 110C353 130 286 126 291 145C296 163 336 155 330 173C324 188 290 164 282 180C272 199 320 211 303 226C286 241 260 196 250 215C244 226 255 269 241 269C225 269 239 208 215 217C195 225 203 254 190 253C178 252 189 224 169 219C152 215 160 237 150 237C139 237 147 214 131 211C111 208 98 259 81 244C65 230 114 201 94 190C74 179 49 218 38 203C26 188 81 175 69 161C60 150 18 179 14 161C11 148 39 147 55 143Z"/>
+    <ellipse cx="68" cy="44" rx="7" ry="11" transform="rotate(-37 68 44)"/>
+    <ellipse cx="272" cy="24" rx="6" ry="9" transform="rotate(32 272 24)"/>
+    <circle cx="343" cy="197" r="7"/>
+    <circle cx="29" cy="122" r="5"/>
+    <circle cx="121" cy="260" r="8"/>
+  </g>
+  <path d="M95 112Q105 96 120 94M241 98Q255 99 261 106M80 181L90 176M284 80L306 61M95 226L91 232M49 88L34 79" fill="none" stroke="#ff9c60" stroke-width="7" stroke-linecap="round"/>
+  <g fill="#ffdf78" stroke="#dd3a15" stroke-width="2">
+    <ellipse cx="118" cy="188" rx="5" ry="10" transform="rotate(45 118 188)"/>
+    <ellipse cx="139" cy="193" rx="4" ry="8" transform="rotate(-36 139 193)"/>
+    <ellipse cx="222" cy="198" rx="5" ry="10" transform="rotate(-58 222 198)"/>
+    <ellipse cx="245" cy="178" rx="5" ry="8" transform="rotate(-35 245 178)"/>
+    <ellipse cx="90" cy="127" rx="4" ry="8" transform="rotate(-56 90 127)"/>
+    <ellipse cx="265" cy="132" rx="5" ry="9" transform="rotate(45 265 132)"/>
+  </g>
+  <path d="M175 69Q157 54 128 63L159 77Q142 79 129 104Q153 88 176 89Q183 102 211 102L197 83Q224 87 237 72Q214 76 198 66Q205 51 196 32L185 35Q192 50 175 69Z" fill="#73cf29" stroke="#20581c" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M173 77L152 70M186 68L193 55M186 80L199 91" stroke="#d5fa66" stroke-width="5" stroke-linecap="round"/>
+</svg>

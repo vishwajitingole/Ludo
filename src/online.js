@@ -87,7 +87,7 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
       const r = JSON.parse(e.data);
       clearTimeout(limit);
       if (r.error) return fail(r.error);
-      if (r.to != null) return onThrow(r.from, r.to);
+      if (r.to != null) return onThrow(r.from, r.to, r.to === current?.i);
       if (r.reaction) return onReaction(r.from, r.reaction);
       r.players.forEach((p, i) => {
         if (!p?.mic) {

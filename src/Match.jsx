@@ -282,7 +282,7 @@ export function Match({
                 title={"Throw tomato at " + p.name}
                 onClick={() => {
                   setRoster(false);
-                  code ? send("throw", { to: i }) : splat(player, i);
+                  code ? send("throw", { to: i }) : splat(player, i, shared);
                 }}
               >
                 🍅
@@ -321,21 +321,23 @@ export function Match({
       ) : (
         <>
           <button
-            key={g.count}
             className="primary roll"
-            disabled={recovering || !my || !!g.die}
+            aria-busy={!!g.rollEndsAt}
+            disabled={recovering || !my || !!g.die || !!g.rollEndsAt}
             onClick={() => play()}
           >
-            <RollDie value={g.roll || 5} />
-            {autoMoving
-              ? "Moving…"
-              : my
-                ? g.die
-                  ? "Pick a pawn"
-                  : "Roll dice"
-                : g.die
-                  ? "Choosing…"
-                  : "Waiting…"}
+            <RollDie value={g.roll} rolling={!!g.rollEndsAt} />
+            {g.rollEndsAt
+              ? "Rolling…"
+              : autoMoving
+                ? "Moving…"
+                : my
+                  ? g.die
+                    ? "Pick a pawn"
+                    : "Roll dice"
+                  : g.die
+                    ? "Choosing…"
+                    : "Waiting…"}
           </button>
           <p>{detail()}</p>
         </>

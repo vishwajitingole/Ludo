@@ -1,6 +1,42 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { start, act, cpu, finish, moves, forcedMove } from "./src/game.js";
+import {
+  start,
+  act,
+  cpu,
+  finish,
+  moves,
+  forcedMove,
+  requestPlay,
+  resolveRoll,
+  ROLL_MS,
+} from "./src/game.js";
+test("A pending roll holds the turn and rejects further play until resolved", () => {
+  const g = start(6);
+  const before = Date.now();
+  assert.equal(ROLL_MS, 2000);
+  assert(requestPlay(g));
+  assert(g.rollEndsAt >= before + ROLL_MS);
+  assert(!requestPlay(g));
+  assert(!requestPlay(g, 0));
+  assert.equal(g.turn, 0);
+  assert.equal(g.stats[0].rolls, 0);
+  assert.equal(g.count, 0);
+  assert.equal(g.die, 0);
+  assert.equal(g.roll, 0);
+  assert(resolveRoll(g, () => 6));
+  assert(!resolveRoll(g, () => 2));
+  assert.equal(g.count, 1);
+  assert.equal(g.roll, 6);
+  assert.equal(g.rollEndsAt, null);
+  assert(requestPlay(g, forcedMove(g)));
+  assert.equal(g.p[0][0], 0);
+  assert(requestPlay(g));
+  assert(resolveRoll(g, () => 3));
+  assert(requestPlay(g, forcedMove(g)));
+  assert.equal(g.p[0][0], 3);
+  assert.equal(g.turn, 1);
+});
 test("six, release, illegal move, three sixes", () => {
   let g = start(4);
   for (let i = 0; i < 3; i++) {

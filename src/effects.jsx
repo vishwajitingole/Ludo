@@ -1,5 +1,5 @@
 import React from "react";
-import { colors } from "./game";
+import { colors, ROLL_MS } from "./game";
 import { playSound } from "./sounds";
 export function Dice({ value = 5 }) {
   return (
@@ -19,11 +19,17 @@ export function Dice({ value = 5 }) {
     </span>
   );
 }
-export function RollDie({ value }) {
-  const side = [0, 2, 3, 1, 6, 4, 5][value];
+export function RollDie({ value, rolling }) {
+  const front = value || 5;
+  const left = [0, 2, 3, 1, 6, 4, 5][front];
+  const top = [0, 3, 1, 2, 2, 1, 3][front];
   return (
-    <span className="cube" aria-label={"Rolled " + value}>
-      {[value, side, 7 - side, 7 - value].map((face, i) => (
+    <span
+      className="cube"
+      style={{ "--roll-duration": ROLL_MS + "ms" }}
+      aria-label={rolling ? "Rolling" : value ? "Rolled " + value : "Die"}
+    >
+      {[front, left, top, 7 - front, 7 - left, 7 - top].map((face, i) => (
         <span key={i}>
           <Dice value={face} />
         </span>
@@ -31,51 +37,120 @@ export function RollDie({ value }) {
     </span>
   );
 }
-export function splat(from, to) {
+export function clearThrows() {
+  document.querySelectorAll(".tomato-throw").forEach((el) => el.remove());
+}
+function redScreen(layer) {
+  // Simultaneous hits share one half-second wash, never stacked flashes.
+  if (document.querySelector(".tomato-screen")) return;
+  const screen = document.createElement("div");
+  screen.className = "tomato-screen";
+  const stamp = document.createElement("strong");
+  stamp.textContent = "SPLAT!";
+  screen.append(stamp);
+  layer.append(screen);
+  setTimeout(() => screen.remove(), 500);
+}
+export function splat(from, to, hitMe) {
   let rect = (i) => {
       const badge = document
         .getElementById("seat" + i)
         ?.getBoundingClientRect();
       return (
-        badge && { x: badge.x + badge.width / 2, y: badge.y + badge.height / 2 }
+        badge && {
+          x: badge.x + badge.width / 2,
+          y: badge.y + badge.height / 2,
+          size: badge.width,
+        }
       );
     },
     a = rect(from),
     b = rect(to);
   if (!a || !b) return;
+  const layer = document.createElement("div");
+  layer.className = "tomato-throw";
+  layer.setAttribute("aria-hidden", "true");
+  document.body.append(layer);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const impactMs = 540;
   playSound("tomato", impactMs);
-  function fx(char, x, y, frames, ms) {
+  function fx(char, x, y, frames, ms, size) {
     let el = document.createElement("span");
     el.className = "fx";
     el.textContent = char;
     el.style.left = x + "px";
     el.style.top = y + "px";
-    document.body.append(el);
+    if (size) {
+      el.classList.add("tomato-stamp");
+      el.style.width = size + "px";
+    }
+    layer.append(el);
     el.animate(frames, { duration: ms, easing: "ease-out" }).onfinish = () =>
       el.remove();
   }
   let dy = b.y - a.y,
     dx = b.x - a.x;
-  fx(
-    "🍅",
-    a.x,
-    a.y,
-    [
-      { transform: "translate(0,0)" },
-      {
-        transform:
-          "translate(" +
-          (dx / 2 + (Math.abs(dx) > 90 ? 0 : a.x < innerWidth / 2 ? 90 : -90)) +
-          "px," +
-          (dy / 2 - (Math.min(a.y, b.y) < 160 ? -60 : 90)) +
-          "px) rotate(220deg) scale(1.6)",
-      },
-      { transform: "translate(" + dx + "px," + dy + "px) rotate(400deg)" },
-    ],
-    impactMs,
-  );
+  if (!reduced)
+    fx(
+      "🍅",
+      a.x,
+      a.y,
+      [
+        { transform: "translate(0,0)" },
+        {
+          transform:
+            "translate(" +
+            (dx / 2 +
+              (Math.abs(dx) > 90 ? 0 : a.x < innerWidth / 2 ? 90 : -90)) +
+            "px," +
+            (dy / 2 - (Math.min(a.y, b.y) < 160 ? -60 : 90)) +
+            "px) rotate(220deg) scale(1.6)",
+        },
+        { transform: "translate(" + dx + "px," + dy + "px) rotate(400deg)" },
+      ],
+      impactMs,
+    );
   setTimeout(() => {
+    if (!layer.isConnected) return;
+    setTimeout(() => layer.remove(), 1250);
+    if (hitMe) redScreen(layer);
+    // Stamp the target's face on every board, even when game sound is muted.
+    fx(
+      "",
+      b.x,
+      b.y,
+      reduced
+        ? [{ opacity: 1 }, { opacity: 0 }]
+        : [
+            { transform: "scale(.5)" },
+            { transform: "scale(1.2)", offset: 0.12 },
+            { transform: "scale(1)", opacity: 1, offset: 0.62 },
+            { transform: "translateY(12%) scale(.94)", opacity: 0 },
+          ],
+      1040,
+      b.size * 1.65,
+    );
+    if (reduced) return;
+    const x = b.x + (b.x > innerWidth / 2 ? -1 : 1) * b.size * 0.56;
+    fx(
+      "😂",
+      x,
+      b.y,
+      [
+        { transform: "scale(0) rotate(-25deg)" },
+        {
+          transform: "translateY(-35%) scale(1.12) rotate(15deg)",
+          offset: 0.3,
+        },
+        {
+          transform: "translateY(-50%) rotate(-10deg)",
+          opacity: 1,
+          offset: 0.7,
+        },
+        { transform: "translateY(-100%) rotate(10deg)", opacity: 0 },
+      ],
+      1200,
+    );
     for (let i = 0; i < 14; i++)
       fx(
         "●",

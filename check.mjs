@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { start, finish } from "./src/game.js";
+import { start, finish, ROLL_MS } from "./src/game.js";
 import { chromium } from "playwright-core";
 const browser = await chromium.launch({
   channel: "chrome",
@@ -24,6 +24,33 @@ try {
       window.stops = [];
       window.voices = 0;
       window.impacts = [];
+      window.redHits = [];
+      window.rollTimes = [];
+      new MutationObserver((changes) => {
+        for (const change of changes) {
+          const now = performance.now();
+          if (
+            change.attributeName === "aria-busy" &&
+            change.target.matches(".roll")
+          ) {
+            if (change.target.ariaBusy === "true") window.rollStart = now;
+            else window.rollTimes.push(now - window.rollStart);
+          }
+          for (const el of change.addedNodes) {
+            if (el.classList?.contains("tomato-screen"))
+              window.redHits.push({ start: now });
+          }
+          for (const el of change.removedNodes) {
+            if (el.classList?.contains("tomato-screen"))
+              window.redHits.at(-1).duration =
+                now - window.redHits.at(-1).start;
+          }
+        }
+      }).observe(document, {
+        subtree: true,
+        childList: true,
+        attributeFilter: ["aria-busy"],
+      });
       const proto = AudioBufferSourceNode.prototype;
       const start = proto.start,
         stop = proto.stop;
@@ -200,20 +227,50 @@ try {
   await b.locator(".camera").tap();
   await b.waitForTimeout(800);
   await b.screenshot({ path: "/tmp/top.png" });
+  const wash = b.locator(".tomato-screen");
   await a.locator(".player .tomato").first().click();
   await b.locator(".fx").first().waitFor();
+  assert.equal(await wash.count(), 0);
   for (const p of [a, b]) {
     await p.waitForFunction(() => window.impacts.length === 1);
     assert(await p.evaluate(() => Math.abs(window.impacts[0] - 0.54) < 0.05));
   }
+  await b.waitForFunction(() => window.redHits.length === 1);
+  assert.deepEqual(await wash.boundingBox(), {
+    x: 0,
+    y: 0,
+    width: 390,
+    height: 844,
+  });
+  assert.equal(
+    await wash.evaluate((el) => getComputedStyle(el).pointerEvents),
+    "none",
+  );
+  await b.waitForTimeout(105);
+  assert(
+    await wash.evaluate((el) => Number(getComputedStyle(el).opacity) > 0.8),
+  );
+  await b.screenshot({ path: "/tmp/tomato-hit.png" });
+  await a.locator(".tomato-stamp").first().waitFor();
+  await a.screenshot({ path: "/tmp/tomato-throw.png" });
   await b.locator('[title="Mute game sounds"]').tap();
   await b.waitForFunction(() =>
     window.stops.some((d) => Math.abs(d - 1.1755) < 0.045),
   );
-  await b.waitForTimeout(810);
+  await wash.waitFor({ state: "detached" });
+  const redMs = await b.evaluate(() => window.redHits[0].duration);
+  assert(redMs >= 480 && redMs < 650);
+  assert.equal(await a.evaluate(() => window.redHits.length), 0);
+  console.log(
+    "Only the target saw the red screen for",
+    Math.round(redMs),
+    "ms.",
+  );
   await a.locator(".player .tomato").first().click();
   await a.waitForFunction(() => window.impacts.length === 2);
-  await b.waitForTimeout(600);
+  await b.waitForFunction(() => window.redHits.length === 2);
+  await wash.waitFor({ state: "detached" });
+  assert.equal(await b.evaluate(() => window.redHits.length), 2);
   assert.equal(await b.evaluate(() => window.impacts.length), 1);
   await b.locator('[title="Enable game sounds"]').tap();
   console.log("Tomato impact synced on both clients and muted independently.");
@@ -222,11 +279,29 @@ try {
   await a.locator(".bubble").waitFor();
   await click(a, "Roll dice");
   await b.waitForFunction(() => window.clips.length > 0);
+  for (const page of [a, b]) {
+    await page.getByText("Rolling…", { exact: true }).waitFor();
+    assert(await page.locator(".roll").isDisabled());
+    assert.equal(await page.locator(".cube > span").count(), 6);
+    assert.equal(
+      await page
+        .locator(".cube")
+        .evaluate((el) => getComputedStyle(el).animationDuration),
+      "2s",
+    );
+  }
   await a.locator('[title="Unmute microphone"]').click();
   await a.locator('[title="Mute microphone"]').click();
-  await b.waitForTimeout(250);
+  await b.screenshot({ path: "/tmp/rolling.png" });
+  await b.locator('.roll[aria-busy="false"]').waitFor();
+  const onlineMs = await b.evaluate(() => Math.round(window.rollTimes[0]));
+  assert(Math.abs(onlineMs - ROLL_MS) < 200);
   assert.equal(await b.evaluate(() => window.clips.length), 1);
-  console.log("Voice, tomatoes, chat and online roll verified.");
+  console.log(
+    "Voice, tomatoes and chat verified. Online roll lasted",
+    onlineMs,
+    "ms.",
+  );
   await b.close();
   await a.goto(url);
   await click(a, "Local");
@@ -241,7 +316,20 @@ try {
     Math.random = () => 0.01;
   });
   await click(a, "Roll dice");
+  await a.getByText("Rolling…", { exact: true }).waitFor();
+  await a.locator(".tomato-screen").waitFor();
+  await a.screenshot({ path: "/tmp/local-splat.png" });
+  await a.locator(".tomato-screen").waitFor({ state: "detached" });
+  assert.equal(await a.locator(".playing h2").innerText(), "Player 1’s turn");
+  assert.equal(await a.locator(".pawn-target").count(), 0);
   await a.getByText("Taylor’s turn", { exact: true }).waitFor();
+  const localMs = await a.evaluate(() => Math.round(window.rollTimes[0]));
+  assert(Math.abs(localMs - ROLL_MS) < 200);
+  console.log(
+    "Local roll finished in",
+    localMs,
+    "ms before the automatic pass.",
+  );
   await a.getByText(/Turn passed/).waitFor();
   await a.waitForFunction(() => window.clips.length === 1);
   await a.reload();

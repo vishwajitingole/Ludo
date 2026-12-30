@@ -33,6 +33,7 @@ export const start = (n, goal = 4) => ({
   turn: 0,
   die: 0,
   roll: 0,
+  rollEndsAt: null,
   count: 0,
   winner: null,
   sixes: 0,
@@ -45,9 +46,25 @@ export function moves(g) {
     )
     .filter((i) => i >= 0);
 }
-// Pawns at the same distance (including in base) are interchangeable.
-// Keep the rolled die visible until its animation finishes.
+// Lock the turn while the die tumbles. Only the game timer resolves a roll.
+export const ROLL_MS = 2000;
+export function requestPlay(g, k) {
+  if (g.rollEndsAt || g.winner !== null) return false;
+  if (g.die) return act(g, k);
+  if (k !== undefined) return false;
+  g.rollEndsAt = Date.now() + ROLL_MS;
+  g.event = "";
+  return true;
+}
+export function resolveRoll(g, random) {
+  if (!g.rollEndsAt) return false;
+  g.rollEndsAt = null;
+  return act(g, undefined, random);
+}
+
+// Let players read the rolled value before a forced move.
 export const AUTO_MOVE_MS = 580;
+// Pawns at the same distance (including in base) are interchangeable.
 export function forcedMove(g) {
   if (!g?.die || g.winner !== null) return null;
   const choices = moves(g);

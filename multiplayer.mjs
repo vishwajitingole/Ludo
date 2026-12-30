@@ -1,6 +1,7 @@
 import WebSocket from "ws";
 import { once } from "node:events";
 import assert from "node:assert/strict";
+import { ROLL_MS } from "./src/game.js";
 const clients = [];
 function next(s, accept) {
   return new Promise((resolve, reject) => {
@@ -54,9 +55,23 @@ try {
     released = false;
   for (let count = 1; count <= 100; count++) {
     const { g, revision } = results[0];
+    const startedAt = Date.now();
+    const rolling = clients.map((s) => next(s, (m) => m.g?.rollEndsAt));
     const rolled = clients.map((s) => next(s, (m) => m.g?.count === count));
     send(g.turn, "play", { revision });
+    const pending = await Promise.all(rolling);
+    for (const r of pending) {
+      assert.equal(r.g.turn, g.turn);
+      assert.equal(r.g.count, g.count);
+      assert.equal(r.g.roll, g.roll);
+      assert.equal(r.g.rollEndsAt, pending[0].g.rollEndsAt);
+      assert.equal(r.remaining, null);
+    }
+    // Even a second request with the current revision can't skip the roll.
+    send(g.turn, "play", { revision: pending[0].revision });
     results = await Promise.all(rolled);
+    assert(Date.now() - startedAt >= ROLL_MS - 25);
+    assert.equal(results[0].g.rollEndsAt, null);
     for (const r of results) assert.deepEqual(r.g, results[0].g);
     if (results[0].g.roll === 6) {
       assert.equal(results[0].remaining, null);
@@ -67,7 +82,7 @@ try {
       for (const r of results) {
         assert.deepEqual(r.g.p[g.turn], [0, -1, -1, -1]);
         assert.equal(r.g.turn, g.turn);
-        assert.equal(r.revision, revision + 2);
+        assert.equal(r.revision, revision + 3);
         assert.deepEqual(r.g, results[0].g);
       }
       released = true;
@@ -88,7 +103,7 @@ try {
   assert.equal(restored.players[5].bot, false);
   assert.deepEqual(restored.g, results[0].g);
   console.log(
-    "Six clients synced a sprint match, reactions, a tomato throw, automatic pawn release and seat recovery.",
+    "Six clients synced two-second rolls, reactions, a tomato throw, automatic pawn release and seat recovery.",
   );
   clients.forEach((_, i) => send(i, "leave"));
 } finally {

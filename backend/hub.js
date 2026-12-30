@@ -4,7 +4,8 @@ import { randomInt, randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
 import {
   start,
-  act,
+  requestPlay,
+  resolveRoll,
   cpu,
   reactions,
   forcedMove,
@@ -66,16 +67,28 @@ function schedule(r) {
   clearTimeout(r.timer);
   r.deadline = null;
   if (r.g && r.g.winner === null && r.clients.some(Boolean)) {
-    const bot = r.players[r.g.turn].bot;
-    const forced = forcedMove(r.g);
-    const delay = forced !== null ? AUTO_MOVE_MS : bot ? 950 : 30000;
-    if (!bot && forced === null) r.deadline = Date.now() + delay;
-    r.timer = setTimeout(() => play(r, forced ?? cpu(r.g)), delay);
+    if (r.g.rollEndsAt) {
+      // A reconnect during the tumble keeps the original finish time.
+      r.timer = setTimeout(
+        () => {
+          resolveRoll(r.g, () => randomInt(1, 7));
+          r.revision++;
+          schedule(r);
+        },
+        Math.max(0, r.g.rollEndsAt - Date.now()),
+      );
+    } else {
+      const bot = r.players[r.g.turn].bot;
+      const forced = forcedMove(r.g);
+      const delay = forced !== null ? AUTO_MOVE_MS : bot ? 950 : 30000;
+      if (!bot && forced === null) r.deadline = Date.now() + delay;
+      r.timer = setTimeout(() => play(r, forced ?? cpu(r.g)), delay);
+    }
   }
   publish(r);
 }
 function play(r, k) {
-  if (act(r.g, k, () => randomInt(1, 7))) {
+  if (requestPlay(r.g, k)) {
     r.revision++;
     schedule(r);
   }

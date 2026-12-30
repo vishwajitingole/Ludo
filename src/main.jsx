@@ -12,7 +12,14 @@ import {
 import "@fontsource/fredoka/latin-700.css";
 import "@fontsource/nunito/latin-800.css";
 import Board from "./Board";
-import { act, cpu, start, forcedMove, AUTO_MOVE_MS } from "./game";
+import {
+  requestPlay,
+  resolveRoll,
+  cpu,
+  start,
+  forcedMove,
+  AUTO_MOVE_MS,
+} from "./game";
 import { unlock } from "./audio";
 import {
   prepareSounds,
@@ -21,7 +28,7 @@ import {
   setSoundsEnabled,
 } from "./sounds";
 import { Lobby, saveKey } from "./Lobby";
-import { Dice, splat } from "./effects";
+import { Dice, splat, clearThrows } from "./effects";
 import { Match, Stats } from "./Match";
 import { Speakers } from "./Voice";
 import { useOnline } from "./online";
@@ -96,6 +103,7 @@ function App() {
     setFlat(false);
     setDialog("");
     setBubble(null);
+    clearThrows();
     stopSounds();
   }
   function leave() {
@@ -105,7 +113,7 @@ function App() {
   function play(k) {
     if (online) return connection.send("play", { k, revision: room.revision });
     const next = structuredClone(g);
-    if (act(next, k)) setRoom({ ...room, g: next });
+    if (requestPlay(next, k)) setRoom({ ...room, g: next });
   }
   function rematch() {
     if (online) return connection.send("start");
@@ -119,6 +127,17 @@ function App() {
     } catch {
       toast("Storage unavailable. Local progress won’t be saved.");
     }
+    if (g.rollEndsAt) {
+      const timer = setTimeout(
+        () => {
+          const next = structuredClone(g);
+          resolveRoll(next);
+          setRoom({ ...room, g: next });
+        },
+        Math.max(0, g.rollEndsAt - Date.now()),
+      );
+      return () => clearTimeout(timer);
+    }
     if ((!my || forced !== null) && !ended && !dialog) {
       const timer = setTimeout(
         () => play(forced ?? cpu(g)),
@@ -131,19 +150,21 @@ function App() {
   useEffect(() => {
     const before = prior.current;
     prior.current = g;
-    if (!sound || !g) return;
+    if (!sound || !g || !before) return;
+    if (g.rollEndsAt) {
+      if (!before.rollEndsAt) playSound("dice");
+      return;
+    }
     if (g.count === 0) {
       if (before?.count) stopSounds();
       return;
     }
     // State snapshots also arrive for mic changes and reconnects. Only
     // newly rolled dice or a freshly resolved move should trigger a clip.
-    if (!before) return;
     if (ended && before.winner === null) playSound("victory");
-    else if (before.die || before.count !== g.count) {
+    else if (before.die && !g.die) {
       if (g.event === "Captured!") playSound("capture");
       else if (g.event === "Home!") playSound("home");
-      else if (g.count > before.count) playSound("dice");
     }
   }, [g, sound]);
   useEffect(() => {
