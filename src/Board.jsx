@@ -5,6 +5,12 @@ import { buildTable, layout, pawnFactory } from "./table";
 import { faces } from "./Lobby";
 import { VoiceButton, micState } from "./Voice";
 const colorNames = ["Red", "Green", "Yellow", "Blue", "Purple", "Pink"];
+// Point toward the avatar from the open edge of each board layout.
+const bubblePlacement = {
+  4: ["right high", "left high", "left low", "right low"],
+  5: ["above", "left", "above end", "left", "below"],
+  6: ["above", "left", "above end", "below end", "left", "below"],
+};
 export default function Board({
   g,
   active,
@@ -284,6 +290,7 @@ export default function Board({
         const name = room ? p?.name || "Open seat" : "Player " + (i + 1);
         const face = room ? p?.face : (avatar + i) % faces.length;
         const status = room?.code && p && !p.bot;
+        const bubble = status && connection.bubbles[i];
         return (
           <div
             key={i}
@@ -309,6 +316,17 @@ export default function Board({
             <span>{faces[face] || "+"}</span>
             {status && (
               <VoiceButton room={room} connection={connection} i={i} />
+            )}
+            {bubble && (
+              <div
+                key={bubble.id}
+                role="status"
+                aria-label={name + " · " + bubble.text}
+                className={"bubble " + bubblePlacement[Math.max(4, g.n)][s]}
+                data-emoji={/^\p{Extended_Pictographic}/u.test(bubble.text)}
+              >
+                {bubble.text}
+              </div>
             )}
           </div>
         );

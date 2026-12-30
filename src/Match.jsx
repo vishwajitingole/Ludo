@@ -130,7 +130,6 @@ export function Match({
   room,
   connection,
   toast,
-  bubble,
   play,
   autoMoving,
   rematch,
@@ -288,19 +287,9 @@ export function Match({
                 🍅
               </button>
             )}
-            {bubble?.from === i && (
-              <div role="status" className="bubble">
-                {bubble.reaction}
-              </div>
-            )}
           </div>
         ))}
       </div>
-      {bubble && (
-        <div className="small-reaction">
-          {faces[players[bubble.from]?.face]} {bubble.reaction}
-        </div>
-      )}
       {waiting || ended ? (
         <>
           {!code || host === me ? (

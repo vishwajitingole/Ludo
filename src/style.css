@@ -810,19 +810,104 @@ input::placeholder {
   height: 32px;
 }
 .bubble {
+  --gap: clamp(10px, 2cqw, 16px);
+  --tip: clamp(8px, 1.7cqw, 12px);
   position: absolute;
-  bottom: 90%;
-  left: 8px;
-  z-index: 1;
-  font-size: 17px;
-  white-space: nowrap;
-  background: white;
+  width: max-content;
+  max-width: 28cqw;
+  border: 2px solid var(--color);
+  border-radius: 15px;
+  padding: 0.42em 0.62em;
+  background: #fff;
   color: #22214f;
-  padding: 6px 12px;
-  border-radius: 16px 16px 16px 2px;
-  box-shadow: 0 4px 12px #05072350;
-  animation: pop 0.25s;
+  font:
+    800 clamp(11px, 3.6cqw, 18px)/1.12 Nunito,
+    sans-serif;
+  text-align: center;
+  box-shadow:
+    0 3px 0 #17143d40,
+    0 5px 12px #05072340;
+  animation: chat-pop 0.18s ease-out;
   pointer-events: none;
+}
+.bubble[data-emoji="true"] {
+  font-size: clamp(19px, 5.7cqw, 31px);
+  padding: 0.17em 0.26em;
+}
+.bubble::after {
+  content: "";
+  position: absolute;
+  width: var(--tip);
+  height: var(--tip);
+  background: white;
+  border: solid var(--color);
+  border-width: 0 2px 2px 0;
+  translate: -50% -50%;
+  rotate: 45deg;
+}
+.bubble.left,
+.bubble.right {
+  top: 50%;
+  translate: 0 -50%;
+}
+.bubble.high {
+  top: 14%;
+}
+.bubble.low {
+  top: 86%;
+}
+.bubble.left {
+  right: calc(100% + var(--gap));
+}
+.bubble.right {
+  left: calc(100% + var(--gap) + 6px);
+}
+.bubble.left::after {
+  top: 50%;
+  left: 100%;
+  rotate: -45deg;
+}
+.bubble.right::after {
+  top: 50%;
+  left: 0;
+  rotate: 135deg;
+}
+.bubble.above,
+.bubble.below {
+  left: 0;
+}
+.bubble.end {
+  left: auto;
+  right: 0;
+}
+.bubble.above {
+  bottom: calc(100% + var(--gap));
+}
+.bubble.below {
+  top: calc(100% + var(--gap));
+}
+.bubble.above::after,
+.bubble.below::after {
+  left: min(50%, calc(var(--diameter) / 2 - 3px));
+  top: 100%;
+}
+.bubble.end::after {
+  left: auto;
+  right: min(50%, calc(var(--diameter) / 2 - 3px));
+  translate: 50% -50%;
+}
+.bubble.below::after {
+  top: 0;
+  rotate: 225deg;
+}
+@keyframes chat-pop {
+  from {
+    opacity: 0;
+    scale: 0.78;
+  }
+  75% {
+    scale: 1.04;
+  }
 }
 .shade aside {
   max-height: 92svh;
@@ -1501,8 +1586,7 @@ output {
   }
 }
 .matchbar .show-roster,
-.player .self,
-.small-reaction {
+.player .self {
   display: none;
 }
 #seat0 .voice-button,
@@ -1561,17 +1645,6 @@ output {
   .in-room:has(.roll) .reactions {
     top: auto;
     bottom: 100%;
-  }
-  .playing:has(.roll):not(:has(.roster.open)) .small-reaction {
-    display: block;
-    position: absolute;
-    bottom: calc(100% + 5px);
-    background: white;
-    color: #171740;
-    left: 10px;
-    border-radius: 16px;
-    padding: 7px 13px;
-    pointer-events: none;
   }
   .in-room:has(.roll) .matchbar {
     gap: 4px;

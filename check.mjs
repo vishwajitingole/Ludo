@@ -276,7 +276,20 @@ try {
   console.log("Tomato impact synced on both clients and muted independently.");
   await click(b, "Chat");
   await click(b, "Good luck!");
-  await a.locator(".bubble").waitFor();
+  await a.locator("#seat1 .bubble").waitFor();
+  await click(a, "Chat");
+  await click(a, "😂");
+  for (const page of [a, b]) {
+    await page.locator("#seat0 .bubble").waitFor();
+    assert.deepEqual(
+      await page.locator(".base-face .bubble").allTextContents(),
+      ["😂", "Good luck!"],
+    );
+    assert.equal(await page.locator(".playing .bubble").count(), 0);
+  }
+  await b.waitForTimeout(220);
+  await b.screenshot({ path: "/tmp/board-chat-mobile.png" });
+  await a.screenshot({ path: "/tmp/board-chat-desktop.png" });
   await click(a, "Roll dice");
   await b.waitForFunction(() => window.clips.length > 0);
   for (const page of [a, b]) {
@@ -297,6 +310,10 @@ try {
   const onlineMs = await b.evaluate(() => Math.round(window.rollTimes[0]));
   assert(Math.abs(onlineMs - ROLL_MS) < 200);
   assert.equal(await b.evaluate(() => window.clips.length), 1);
+  await b.locator(".base-face .bubble").first().waitFor({ state: "detached" });
+  console.log(
+    "Simultaneous chat and emoji appeared at the correct board avatars and expired.",
+  );
   console.log(
     "Voice, tomatoes and chat verified. Online roll lasted",
     onlineMs,

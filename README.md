@@ -32,7 +32,9 @@ Stars protect all pawns on that square. Landing on opponents on other shared squ
 
 Online, you have 30 seconds to roll or choose between moves. After that, the server plays the action for you. A bot covers disconnected seats. The browser retries interrupted matches automatically with the microphone off. You can also rejoin the same room from the original tab. The host can start a rematch after a win.
 
-On smaller phones, tap **Players** to open the player list. Tap the tomato beside a player to throw it at them. Everyone sees the splat on the target’s avatar. The target also gets a half-second red splash over their screen. Local pass-and-play shows it on the shared screen. In online games, open Chat to send a reaction or short preset phrase.
+On smaller phones, tap **Players** to open the player list. Tap the tomato beside a player to throw it at them. Everyone sees the splat on the target’s avatar. The target also gets a half-second red splash over their screen. Local pass-and-play shows it on the shared screen.
+
+In online games, open **Chat** to send an emoji or a quick phrase. Each message appears beside the sender’s avatar on the board. Different players can react at the same time.
 
 ## Sound and voice
 

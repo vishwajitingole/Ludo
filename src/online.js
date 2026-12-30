@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect } from "react";
 import { hear, mute, talk, silenceVoice } from "./audio";
 
-export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
+export function useOnline({ setRoom, toast, onDrop, onThrow }) {
   const socket = useRef(),
     retry = useRef(),
     listening = useRef(true);
@@ -11,6 +11,20 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
     [pending, setPending] = useState(false);
   const [speaking, setSpeaking] = useState({});
   const speechTimers = useRef({});
+  const [bubbles, setBubbles] = useState({});
+  const bubbleTimers = useRef({});
+  function clearBubble(i) {
+    if (!bubbleTimers.current[i]) return;
+    clearTimeout(bubbleTimers.current[i]);
+    delete bubbleTimers.current[i];
+    setBubbles((prev) => ({ ...prev, [i]: null }));
+  }
+  function showBubble(i, text) {
+    clearTimeout(bubbleTimers.current[i]);
+    const id = setTimeout(() => clearBubble(i), 2700);
+    bubbleTimers.current[i] = id;
+    setBubbles((prev) => ({ ...prev, [i]: { text, id } }));
+  }
   const mutedRef = useRef(new Set());
   const [mutedPlayers, setMutedPlayers] = useState(mutedRef.current);
   function togglePlayer(i, name) {
@@ -36,7 +50,10 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
     clearTimeout(timers[i]);
     timers[i] = setTimeout(() => clearSpeaking(i), 350);
   }
-  function resetVoice() {
+  function resetParticipants() {
+    Object.values(bubbleTimers.current).forEach(clearTimeout);
+    bubbleTimers.current = {};
+    setBubbles({});
     mute();
     silenceVoice();
     Object.values(speechTimers.current).forEach(clearTimeout);
@@ -88,8 +105,9 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
       clearTimeout(limit);
       if (r.error) return fail(r.error);
       if (r.to != null) return onThrow(r.from, r.to, r.to === current?.i);
-      if (r.reaction) return onReaction(r.from, r.reaction);
+      if (r.reaction) return showBubble(r.from, r.reaction);
       r.players.forEach((p, i) => {
+        if (!p || p.bot) clearBubble(i);
         if (!p?.mic) {
           clearSpeaking(i);
           silenceVoice(i);
@@ -113,7 +131,7 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
     s.onclose = (event) => {
       clearTimeout(limit);
       if (socket.current !== s) return;
-      resetVoice();
+      resetParticipants();
       if (event.code === 4001) {
         if (current) onDrop(current.code);
         return fail("This seat is open in another tab.");
@@ -140,7 +158,7 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
     send("leave");
     socket.current?.close();
     socket.current = null;
-    resetVoice();
+    resetParticipants();
     setRecovering(false);
     setBusy(false);
   }
@@ -149,7 +167,7 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
       clearTimeout(retry.current);
       socket.current?.close();
       socket.current = null;
-      resetVoice();
+      resetParticipants();
     },
     [],
   );
@@ -202,6 +220,7 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
     pending,
     listen,
     speaking,
+    bubbles,
     toggleListen: () => {
       listening.current = !listening.current;
       if (!listening.current) silenceVoice();

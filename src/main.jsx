@@ -69,10 +69,8 @@ function App() {
     [dialog, setDialog] = useState(""),
     [flat, setFlat] = useState(false);
   const [sound, setSound] = useState(localStorage.ludoMuted !== "yes");
-  const [msg, setMsg] = useState(""),
-    [bubble, setBubble] = useState(null);
+  const [msg, setMsg] = useState("");
   const messageTimer = useRef(),
-    chatTimer = useRef(),
     prior = useRef();
   const g = room?.g,
     online = room?.code,
@@ -88,11 +86,6 @@ function App() {
     setRoom,
     toast,
     onThrow: splat,
-    onReaction(from, reaction) {
-      clearTimeout(chatTimer.current);
-      setBubble({ from, reaction });
-      chatTimer.current = setTimeout(() => setBubble(null), 2300);
-    },
     onDrop(code) {
       setConfig((c) => ({ ...c, mode: "join", code }));
       reset();
@@ -102,7 +95,6 @@ function App() {
     setRoom(null);
     setFlat(false);
     setDialog("");
-    setBubble(null);
     clearThrows();
     stopSounds();
   }
@@ -246,7 +238,6 @@ function App() {
               room={room}
               connection={connection}
               toast={toast}
-              bubble={bubble}
               autoMoving={forced !== null}
               play={play}
               rematch={rematch}
