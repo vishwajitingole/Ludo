@@ -21,6 +21,7 @@ try {
   for (let p of [a, b]) {
     await p.addInitScript(() => {
       window.clips = [];
+      window.joins = [];
       window.stops = [];
       window.voices = 0;
       window.impacts = [];
@@ -57,6 +58,8 @@ try {
       proto.start = function (...args) {
         if (!this.loop && Math.abs(this.buffer.duration - 1.1755) < 0.045)
           window.impacts.push(args[0] - this.context.currentTime);
+        else if (!this.loop && Math.abs(this.buffer.duration - 1.3061) < 0.05)
+          window.joins.push(this.buffer.duration);
         else if (!this.loop && this.buffer.duration > 0.5)
           window.clips.push(this.buffer.duration);
         else if (
@@ -112,6 +115,9 @@ try {
   await b.screenshot({ path: "/tmp/phoneonline.png", fullPage: true });
   await b.goto(url + "?room=" + code);
   await b.getByRole("button", { name: "Join room" }).click();
+  for (const p of [a, b])
+    await p.waitForFunction(() => window.joins.length === 1);
+  console.log("Waiting-room join tune played for host and newcomer.");
   await a.locator('[title="Unmute microphone"]').click();
   await b.locator(".player .mic-on").first().waitFor({ state: "visible" });
   await b.waitForTimeout(900);
@@ -422,7 +428,7 @@ try {
   await a.waitForTimeout(370);
   assert.equal(await a.evaluate(() => window.clips.length), 1);
   console.log(
-    "All five MP3s played on their respective events. Mute stopped victory playback and silenced new rolls.",
+    "All six MP3s played on their respective events. Mute stopped victory playback and silenced new rolls.",
   );
   await checkFallback();
   async function checkFallback() {

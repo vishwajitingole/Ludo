@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect } from "react";
 import { hear, mute, talk, silenceVoice } from "./audio";
 
-export function useOnline({ setRoom, toast, onDrop, onThrow }) {
+export function useOnline({ setRoom, toast, onDrop, onThrow, onJoin }) {
   const socket = useRef(),
     retry = useRef(),
     listening = useRef(true);
@@ -104,6 +104,7 @@ export function useOnline({ setRoom, toast, onDrop, onThrow }) {
       const r = JSON.parse(e.data);
       clearTimeout(limit);
       if (r.error) return fail(r.error);
+      if (r.joined != null) return onJoin();
       if (r.to != null) return onThrow(r.from, r.to, r.to === current?.i);
       if (r.reaction) return showBubble(r.from, r.reaction);
       r.players.forEach((p, i) => {

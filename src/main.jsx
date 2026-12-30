@@ -86,6 +86,9 @@ function App() {
     setRoom,
     toast,
     onThrow: splat,
+    onJoin() {
+      playSound("joined");
+    },
     onDrop(code) {
       setConfig((c) => ({ ...c, mode: "join", code }));
       reset();

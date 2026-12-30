@@ -110,6 +110,7 @@ function attach(s, m) {
   const reconnect = i >= 0;
   if (!reconnect && !r.g && m.type !== "resume") i = r.players.indexOf(null);
   if (i < 0) return;
+  const joining = !reconnect && !r.g && m.type === "join";
   // Ignore late events from the previous socket when a tab recovers its seat.
   const prior = r.clients[i];
   r.clients[i] = s;
@@ -133,6 +134,7 @@ function attach(s, m) {
   }
   if (r.g?.turn === i || !r.timer) schedule(r);
   else publish(r);
+  if (joining) r.clients.forEach((c) => send(c, { joined: i }));
   return { r, i };
 }
 sockets.on("connection", (s, req) => {

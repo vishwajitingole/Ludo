@@ -3,9 +3,10 @@ import capture from "./public/when_dicekillsapawn.mp3";
 import home from "./public/whenonepawngetsin.mp3";
 import victory from "./public/winsong.mp3";
 import tomato from "./public/tomatosquish.mp3";
+import joined from "./public/joined.mp3";
 import { unlock } from "./audio";
 
-const files = { dice, capture, home, victory, tomato };
+const files = { dice, capture, home, victory, tomato, joined };
 const buffers = new Map();
 const playing = new Set();
 let enabled = true,
@@ -46,8 +47,8 @@ export async function playSound(key, delayMs = 0) {
   if (!enabled) return;
   const context = unlock();
   const at = context.currentTime + delayMs / 1000;
-  // Each tomato has its own impact time, independent of rolls or a victory.
-  const isTurn = key !== "tomato";
+  // Tomatoes and join tunes overlap turns instead of replacing them.
+  const isTurn = key !== "tomato" && key !== "joined";
   if (isTurn) {
     turnSound?.stop();
     turnSound = null;
@@ -60,7 +61,12 @@ export async function playSound(key, delayMs = 0) {
   const src = context.createBufferSource();
   src.buffer = clip;
   const gain = context.createGain();
-  gain.gain.value = key === "victory" ? 0.45 : key === "tomato" ? 0.5 : 0.65;
+  gain.gain.value =
+    key === "victory"
+      ? 0.45
+      : key === "tomato" || key === "joined"
+        ? 0.5
+        : 0.65;
   src.connect(gain).connect(context.destination);
   src.onended = () => {
     playing.delete(src);

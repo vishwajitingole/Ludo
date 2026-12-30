@@ -38,7 +38,7 @@ In online games, open **Chat** to send an emoji or a quick phrase. Each message 
 
 ## Sound and voice
 
-The game speaker toggles sound effects independently of voice chat. Vite bundles five files from `src/public`.
+The game speaker toggles sound effects independently of voice chat. Vite bundles six files from `src/public`.
 
 | Event             | File                           |
 | ----------------- | ------------------------------ |
@@ -47,8 +47,9 @@ The game speaker toggles sound effects independently of voice chat. Vite bundles
 | Pawn reaches home | `whenonepawngetsin.mp3`        |
 | Match won         | `winsong.mp3`                  |
 | Tomato impact     | `tomatosquish.mp3`             |
+| Player joins      | `joined.mp3`                   |
 
-A winning move plays the victory clip in place of the usual home sound. The tomato squish plays when the tomato hits its target and can overlap other sounds. Starting another game, leaving or muting stops playback.
+A winning move plays the victory clip in place of the usual home sound. The tomato squish plays when the tomato hits its target, and the join tune plays for everyone in a waiting room when a new player takes a seat. Both can overlap other sounds. Starting another game, leaving or muting stops playback.
 
 In online rooms your mic starts muted. Tap your avatar’s mic or **Unmute mic** to speak. Tap again to stop microphone capture. A crossed-out mic means muted. A green ring and waveform identify each active speaker, and phones also show speaker names at the top.
 
@@ -64,4 +65,4 @@ Room state lives in one process. A restart clears all rooms. When all players lo
 
 - `npm test` runs rules and game simulations.
 - With the server on port 3099, `node multiplayer.mjs` checks turn progression, automatic moves, reactions and seat recovery with six clients.
-- `node check.mjs` uses installed Chrome with simulated microphones. It checks desktop and touch layouts, two-way voice delivery, speaker indicators, individual and global mute controls, local saves, board interaction, the 2D fallback and MP3 playback including tomato timing. Screenshots go to `/tmp`.
+- `node check.mjs` uses installed Chrome with simulated microphones. It checks desktop and touch layouts, two-way voice delivery, speaker indicators, individual and global mute controls, local saves, board interaction, the 2D fallback and MP3 playback including tomato timing and the waiting-room join tune. Screenshots go to `/tmp`.
