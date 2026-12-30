@@ -3,7 +3,7 @@ import * as T from "three";
 import { colors, seat, square, length, moves, finish } from "./game";
 import { buildTable, layout, pawnFactory } from "./table";
 import { faces } from "./Lobby";
-import { Mic, MicOff } from "lucide-react";
+import { VoiceButton, micState } from "./Voice";
 const colorNames = ["Red", "Green", "Yellow", "Blue", "Purple", "Pink"];
 export default function Board({
   g,
@@ -12,7 +12,7 @@ export default function Board({
   flat,
   room,
   avatar,
-  speaking,
+  connection,
 }) {
   const ref = useRef(),
     buttons = useRef([]),
@@ -292,20 +292,23 @@ export default function Board({
             }}
             id={"seat" + i}
             style={{ "--color": colors[s] }}
-            role="img"
-            aria-label={colorNames[s] + " · " + name}
+            role={status ? "group" : "img"}
+            aria-label={
+              colorNames[s] +
+              " · " +
+              name +
+              (status ? " · " + micState(connection, p, i) : "")
+            }
             className={
               "base-face" +
               (turn ? " turn" : "") +
-              (speaking[i] && p?.mic ? " speaking" : "") +
+              (connection.speaking[i] && p?.mic ? " speaking" : "") +
               (g.n > 4 ? " compact" : "")
             }
           >
             <span>{faces[face] || "+"}</span>
             {status && (
-              <b className={p.mic ? "live" : ""}>
-                {p.mic ? <Mic /> : <MicOff />}
-              </b>
+              <VoiceButton room={room} connection={connection} i={i} />
             )}
           </div>
         );

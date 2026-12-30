@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { start, act, cpu, finish, moves } from "./src/game.js";
+import { start, act, cpu, finish, moves, forcedMove } from "./src/game.js";
 test("six, release, illegal move, three sixes", () => {
   let g = start(4);
   for (let i = 0; i < 3; i++) {
@@ -72,4 +72,49 @@ test("Keep only the last six resolved moves", () => {
   assert.equal(g.history.length, 6);
   assert.equal(g.stats[0].rolls, 5);
   assert.equal(g.stats[1].rolls, 5);
+});
+test("Only one distinct starting square means one forced move", () => {
+  const g = start(4);
+  assert.equal(forcedMove(g), null);
+  for (const [pawns, die, expected] of [
+    [[-1, -1, -1, -1], 6, 0],
+    [[-1, -1, 8, -1], 3, 2],
+    [[-1, 7, 7, -1], 2, 1],
+    [[-1, 7, 7, -1], 6, null],
+    [[-1, 7, 8, -1], 2, null],
+    [[56, 55, 54, 53], 3, 3],
+    [[56, 56, 55, 56], 2, null],
+  ]) {
+    g.p[0] = pawns;
+    g.die = die;
+    assert.equal(forcedMove(g), expected);
+  }
+});
+test("Blocked turns pass immediately even on six and overshoots", () => {
+  for (const [pawns, die] of [
+    [[-1, -1, -1, -1], 4],
+    [[56, 55, 56, 56], 2],
+    [[56, 53, 54, 56], 6],
+  ]) {
+    const g = start(4);
+    g.p[0] = pawns;
+    act(g, undefined, () => die);
+    assert.equal(g.die, 0);
+    assert.equal(g.turn, 1);
+    assert.equal(g.event, "No move");
+    assert.equal(forcedMove(g), null);
+    assert.equal(g.sixes, 0);
+  }
+});
+test("Forced capture returns the opponent and awards one extra turn", () => {
+  const g = start(4);
+  g.p[0][3] = 2;
+  g.p[1][0] = 43;
+  act(g, undefined, () => 2);
+  assert.equal(forcedMove(g), 3);
+  act(g, forcedMove(g));
+  assert.equal(g.turn, 0);
+  assert.equal(g.p[1][0], -1);
+  assert.equal(g.stats[0].captures, 1);
+  assert.equal(forcedMove(g), null);
 });

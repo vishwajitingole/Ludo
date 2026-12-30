@@ -12,12 +12,18 @@ import {
 import "@fontsource/fredoka/latin-700.css";
 import "@fontsource/nunito/latin-800.css";
 import Board from "./Board";
-import { act, cpu, start } from "./game";
+import { act, cpu, start, forcedMove, AUTO_MOVE_MS } from "./game";
 import { unlock } from "./audio";
-import { prepareSounds, playSound, stopSounds } from "./sounds";
+import {
+  prepareSounds,
+  playSound,
+  stopSounds,
+  setSoundsEnabled,
+} from "./sounds";
 import { Lobby, saveKey } from "./Lobby";
 import { Dice, splat } from "./effects";
 import { Match, Stats } from "./Match";
+import { Speakers } from "./Voice";
 import { useOnline } from "./online";
 import "./style.css";
 
@@ -65,6 +71,7 @@ function App() {
     online = room?.code,
     ended = g?.winner != null;
   const my = room?.shared || g?.turn === room?.i;
+  const forced = forcedMove(g);
   function toast(message) {
     clearTimeout(messageTimer.current);
     setMsg(message);
@@ -112,16 +119,21 @@ function App() {
     } catch {
       toast("Storage unavailable. Local progress won’t be saved.");
     }
-    if (!my && !ended && !dialog) {
-      const timer = setTimeout(() => play(cpu(g)), 950);
+    if ((!my || forced !== null) && !ended && !dialog) {
+      const timer = setTimeout(
+        () => play(forced ?? cpu(g)),
+        forced !== null ? AUTO_MOVE_MS : 950,
+      );
       return () => clearTimeout(timer);
     }
   }, [g, dialog]);
+  useEffect(() => setSoundsEnabled(sound), [sound]);
   useEffect(() => {
     const before = prior.current;
     prior.current = g;
-    if (!sound || !g || g.count === 0) {
-      stopSounds();
+    if (!sound || !g) return;
+    if (g.count === 0) {
+      if (before?.count) stopSounds();
       return;
     }
     // State snapshots also arrive for mic changes and reconnects. Only
@@ -157,6 +169,7 @@ function App() {
           <Dice />
           Ludo<b>Pop</b>
         </div>
+        {online && <Speakers room={room} connection={connection} />}
         <nav>
           <button
             className="camera"
@@ -191,12 +204,19 @@ function App() {
         <section>
           <Board
             g={g || preview[room?.n || (config.mode === "join" ? 4 : config.n)]}
-            active={!!g && my && !ended && !connection.recovering && !dialog}
+            active={
+              !!g &&
+              my &&
+              forced === null &&
+              !ended &&
+              !connection.recovering &&
+              !dialog
+            }
             onMove={play}
             flat={flat}
             room={room}
             avatar={config.avatar}
-            speaking={connection.speaking}
+            connection={connection}
           />
         </section>
         <aside className={room ? "playing" : "lobby"}>
@@ -206,6 +226,7 @@ function App() {
               connection={connection}
               toast={toast}
               bubble={bubble}
+              autoMoving={forced !== null}
               play={play}
               rematch={rematch}
               stats={() => setDialog("Match stats")}
@@ -253,8 +274,9 @@ function App() {
             ) : (
               <>
                 <p>
-                  Roll a six to bring a pawn out. Tap a glowing pawn to move
-                  clockwise.
+                  Roll a six to bring a pawn out. A single move plays
+                  automatically. When you have a choice, tap a glowing pawn. If
+                  you can’t move, your turn passes.
                 </p>
                 <p>
                   Land on rivals to send them back. Stars protect everyone on
@@ -275,7 +297,9 @@ function App() {
                 <p>
                   Tap 🍅 to splat a rival. In Online rooms tap Unmute mic to
                   speak, then Mute mic to stop. Headphones control incoming
-                  voices. A green ring marks the speaker.
+                  voices. A green waveform marks a speaker. Tap your mic badge
+                  to toggle it, or tap another player’s badge to mute them just
+                  for you.
                 </p>
               </>
             )}

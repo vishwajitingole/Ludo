@@ -1,14 +1,17 @@
-let ctx, stream, node, source, voiceOutput;
-const queues = [];
+let ctx, stream, node, source;
+const outputs = new Map();
 export function unlock() {
   ctx ??= new AudioContext();
   if (ctx.state !== "running") ctx.resume();
   return ctx;
 }
-export function silenceVoice() {
-  voiceOutput?.disconnect();
-  voiceOutput = null;
-  queues.length = 0;
+export function silenceVoice(seat) {
+  for (const [id, channel] of outputs) {
+    if (seat === undefined || seat === id) {
+      channel.output.disconnect();
+      outputs.delete(id);
+    }
+  }
 }
 // Track short bursts of speech for the avatar indicator, even when the
 // listener has locally muted incoming audio.
@@ -17,16 +20,18 @@ function speaking(samples) {
   for (let i = 0; i < samples.length; i += 4) sum += samples[i] * samples[i];
   return sum / (samples.length / 4) > 550 * 550;
 }
-export function hear(data, enabled, onVoice) {
+export function hear(data, enabled, mutedPlayers, onVoice) {
   const id = new Uint8Array(data)[0];
   const samples = new Int16Array(data, 2);
   if (speaking(samples)) onVoice(id);
-  if (!enabled || ctx?.state !== "running") return;
-  if (!voiceOutput) {
-    voiceOutput = ctx.createGain();
-    voiceOutput.connect(ctx.destination);
+  if (!enabled || mutedPlayers.has(id) || ctx?.state !== "running") return;
+  if (!outputs.has(id)) {
+    const output = ctx.createGain();
+    output.connect(ctx.destination);
+    outputs.set(id, { output, until: 0 });
   }
-  let until = queues[id] || 0;
+  const channel = outputs.get(id);
+  let until = channel.until;
   if (until > ctx.currentTime + 0.35) return;
   const buffer = ctx.createBuffer(1, 1024, 16000);
   buffer.copyToChannel(
@@ -35,10 +40,10 @@ export function hear(data, enabled, onVoice) {
   );
   const src = ctx.createBufferSource();
   src.buffer = buffer;
-  src.connect(voiceOutput);
+  src.connect(channel.output);
   until = Math.max(ctx.currentTime + 0.02, until);
   src.start(until);
-  queues[id] = until + buffer.duration;
+  channel.until = until + buffer.duration;
 }
 let generation = 0;
 export function mute() {

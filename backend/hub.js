@@ -2,7 +2,14 @@ import express from "express";
 import { createServer } from "node:http";
 import { randomInt, randomUUID } from "node:crypto";
 import { WebSocketServer } from "ws";
-import { start, act, cpu, reactions } from "../src/game.js";
+import {
+  start,
+  act,
+  cpu,
+  reactions,
+  forcedMove,
+  AUTO_MOVE_MS,
+} from "../src/game.js";
 
 export const app = express();
 const server = createServer(app),
@@ -60,9 +67,10 @@ function schedule(r) {
   r.deadline = null;
   if (r.g && r.g.winner === null && r.clients.some(Boolean)) {
     const bot = r.players[r.g.turn].bot;
-    const delay = bot ? 950 : 30000;
-    if (!bot) r.deadline = Date.now() + delay;
-    r.timer = setTimeout(() => play(r, cpu(r.g)), delay);
+    const forced = forcedMove(r.g);
+    const delay = forced !== null ? AUTO_MOVE_MS : bot ? 950 : 30000;
+    if (!bot && forced === null) r.deadline = Date.now() + delay;
+    r.timer = setTimeout(() => play(r, forced ?? cpu(r.g)), delay);
   }
   publish(r);
 }
@@ -199,7 +207,12 @@ sockets.on("connection", (s, req) => {
       r.revision++;
       schedule(r);
     }
-    if (m.type === "play" && r.g?.turn === i && m.revision === r.revision)
+    if (
+      m.type === "play" &&
+      r.g?.turn === i &&
+      m.revision === r.revision &&
+      forcedMove(r.g) === null
+    )
       play(r, m.k);
   });
   s.on("close", () => {

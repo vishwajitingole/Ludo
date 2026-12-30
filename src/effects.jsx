@@ -1,5 +1,6 @@
 import React from "react";
 import { colors } from "./game";
+import { playSound } from "./sounds";
 export function Dice({ value = 5 }) {
   return (
     <span className="dice">
@@ -42,6 +43,8 @@ export function splat(from, to) {
     a = rect(from),
     b = rect(to);
   if (!a || !b) return;
+  const impactMs = 540;
+  playSound("tomato", impactMs);
   function fx(char, x, y, frames, ms) {
     let el = document.createElement("span");
     el.className = "fx";
@@ -70,7 +73,7 @@ export function splat(from, to) {
       },
       { transform: "translate(" + dx + "px," + dy + "px) rotate(400deg)" },
     ],
-    560,
+    impactMs,
   );
   setTimeout(() => {
     for (let i = 0; i < 14; i++)
@@ -92,7 +95,7 @@ export function splat(from, to) {
         ],
         540,
       );
-  }, 540);
+  }, impactMs);
 }
 export function Celebration() {
   return (

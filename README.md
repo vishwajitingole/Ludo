@@ -24,15 +24,19 @@ Choose **Classic** to race all four pawns home or **Sprint** to win with the fir
 
 ## How to play
 
-Use the layers button to switch between 3D and top view. Devices without WebGL 2 use a top-down canvas board. Roll a six to leave base. Tap a glowing pawn to move, or use Tab and Enter to select a legal pawn. When only one move is possible, the **Move pawn** button also works. Stars protect all pawns on that square. Landing on opponents on other shared squares returns them to base. Sixes, captures and exact finishes give another roll. A third consecutive six ends your turn. Open Stats for rolls, sixes, captures and the last six moves.
+Use the layers button to switch between 3D and top view. Devices without WebGL 2 use a top-down canvas board.
 
-Each online roll or move gets 30 seconds. After that, the server plays the action for you. A bot covers disconnected seats. The browser retries interrupted matches automatically with the microphone off. You can also rejoin the same room from the original tab. The host can start a rematch after a win.
+Roll a six to leave base. If there’s only one legal move, the game makes it for you after the die settles. Your pawns at the same spot count as one choice, including those still in base. If you have a choice, tap a glowing pawn or use Tab and Enter. If no pawn can move, the turn passes immediately.
+
+Stars protect all pawns on that square. Landing on opponents on other shared squares returns them to base. Sixes, captures and exact finishes give another roll. A third consecutive six ends your turn. Open Stats for rolls, sixes, captures and the last six moves.
+
+Online, you have 30 seconds to roll or choose between moves. After that, the server plays the action for you. A bot covers disconnected seats. The browser retries interrupted matches automatically with the microphone off. You can also rejoin the same room from the original tab. The host can start a rematch after a win.
 
 On smaller phones, tap **Players** to open the player list. Tap the tomato beside a player to throw it at them. In online games, open Chat to send a reaction or short preset phrase.
 
 ## Sound and voice
 
-The game speaker toggles sound effects independently of voice chat. The four files in `src/public` are bundled by Vite.
+The game speaker toggles sound effects independently of voice chat. Vite bundles five files from `src/public`.
 
 | Event             | File                           |
 | ----------------- | ------------------------------ |
@@ -40,10 +44,13 @@ The game speaker toggles sound effects independently of voice chat. The four fil
 | Capture           | `when_dicekillsapawn.mp3`      |
 | Pawn reaches home | `whenonepawngetsin.mp3`        |
 | Match won         | `winsong.mp3`                  |
+| Tomato impact     | `tomatosquish.mp3`             |
 
-A winning move plays the victory clip in place of the usual home sound. Starting another game, leaving or muting stops playback.
+A winning move plays the victory clip in place of the usual home sound. The tomato squish plays when the tomato hits its target and can overlap other sounds. Starting another game, leaving or muting stops playback.
 
-In online rooms the mic starts muted. Tap **Unmute mic** in the waiting room or during play to speak to the other players. A green ring around a face shows voice activity. **Mute mic** stops microphone capture. The headphones button independently silences incoming voices. Microphone access requires HTTPS or localhost and browser permission. The server relays 16 kHz mono PCM over the room socket without recording it. Voice has no end-to-end encryption.
+In online rooms your mic starts muted. Tap your avatar’s mic or **Unmute mic** to speak. Tap again to stop microphone capture. A crossed-out mic means muted. A green ring and waveform identify each active speaker, and phones also show speaker names at the top.
+
+Tap another player’s mic to silence or restore their voice just for you. The headphones button controls all incoming voices. Microphone access requires HTTPS or localhost and browser permission. The server relays 16 kHz mono PCM over the room socket without recording it. Voice has no end-to-end encryption.
 
 ## Hosting
 
@@ -54,5 +61,5 @@ Room state lives in one process. A restart clears all rooms. When all players lo
 ## Tests
 
 - `npm test` runs rules and game simulations.
-- With the server on port 3099, `node multiplayer.mjs` checks six clients, reactions and seat recovery.
-- `node check.mjs` uses installed Chrome with a simulated microphone. It checks desktop and touch layouts, two-way voice delivery, both mute controls, local saves, board interaction, the 2D fallback and MP3 playback. Screenshots go to `/tmp`.
+- With the server on port 3099, `node multiplayer.mjs` checks turn progression, automatic moves, reactions and seat recovery with six clients.
+- `node check.mjs` uses installed Chrome with simulated microphones. It checks desktop and touch layouts, two-way voice delivery, speaker indicators, individual and global mute controls, local saves, board interaction, the 2D fallback and MP3 playback including tomato timing. Screenshots go to `/tmp`.

@@ -23,11 +23,14 @@ try {
       window.clips = [];
       window.stops = [];
       window.voices = 0;
+      window.impacts = [];
       const proto = AudioBufferSourceNode.prototype;
       const start = proto.start,
         stop = proto.stop;
       proto.start = function (...args) {
-        if (!this.loop && this.buffer.duration > 0.5)
+        if (!this.loop && Math.abs(this.buffer.duration - 1.1755) < 0.045)
+          window.impacts.push(args[0] - this.context.currentTime);
+        else if (!this.loop && this.buffer.duration > 0.5)
           window.clips.push(this.buffer.duration);
         else if (
           this.buffer.sampleRate === 16000 &&
@@ -113,20 +116,35 @@ try {
       source.start();
       navigator.mediaDevices.getUserMedia = async () => out.stream.clone();
     });
-  await b.locator(".talk").tap();
+  await b.locator("#seat1 .voice-button").tap();
   await a.waitForFunction(() => window.voices > 2);
+  await a.locator("#p1 em[data-status='Speaking']").waitFor();
+  await b.locator("#p0 em[data-status='Muted']").waitFor();
+  await b.locator(".speakers").getByText("You", { exact: true }).waitFor();
   await a.locator("#seat1.speaking").waitFor();
   await a.locator(".talk").click();
   await b.locator("#seat0.speaking").waitFor();
+  await b.locator("#p0 em[data-status='Speaking']").waitFor();
+  assert.equal(await b.locator(".base-face.speaking").count(), 2);
   await b.screenshot({ path: "/tmp/live.png" });
   await a.screenshot({ path: "/tmp/desktop.png" });
+  await b.locator("#p0 .voice-button").tap();
+  await b.locator("#seat0 .voice-button.silenced").waitFor();
+  const mutedForMe = await b.evaluate(() => window.voices);
+  const localBefore = await a.evaluate(() => window.voices);
+  await b.waitForTimeout(400);
+  assert.equal(await b.evaluate(() => window.voices), mutedForMe);
+  assert((await a.evaluate(() => window.voices)) > localBefore);
+  assert.equal(await a.locator(".talk").innerText(), "Mute mic");
+  await b.locator("#seat0 .voice-button").tap();
+  await b.waitForFunction((count) => window.voices > count, mutedForMe);
   await b.locator(".hear").tap();
   const before = await b.evaluate(() => window.voices);
   await b.waitForTimeout(400);
   assert.equal(await b.evaluate(() => window.voices), before);
   await b.locator(".hear").tap();
   await b.waitForFunction((count) => window.voices > count, before);
-  await b.locator(".talk").tap();
+  await b.locator("#p1 .voice-button").tap();
   await a.locator("#p1 .mic-off").waitFor({ state: "attached" });
   const paused = await a.evaluate(() => window.voices);
   await a.waitForTimeout(400);
@@ -155,6 +173,14 @@ try {
     ]);
     console.log(width, height, sizes);
     assert(sizes[0] <= width && sizes[1] <= height && sizes[2] <= height);
+    if (width === 320 || height === 320) {
+      await b.locator("#seat0 .voice-button").tap();
+      const notice = await b.locator("output").boundingBox();
+      assert(
+        notice && notice.y >= sizes[2],
+        "Voice notice covers the roll button",
+      );
+    }
     assert(
       await b
         .locator(".show-roster")
@@ -167,15 +193,30 @@ try {
     await b.screenshot({ path: "/tmp/phone" + width + ".png", fullPage: true });
     if (width === 320 || height === 320) {
       await b.locator(".show-roster").tap();
-      await b.locator(".player button").first().waitFor();
+      await b.locator(".player .tomato").first().waitFor();
       await b.locator(".show-roster").tap();
     }
   }
   await b.locator(".camera").tap();
   await b.waitForTimeout(800);
   await b.screenshot({ path: "/tmp/top.png" });
-  await a.locator(".player button").first().click();
+  await a.locator(".player .tomato").first().click();
   await b.locator(".fx").first().waitFor();
+  for (const p of [a, b]) {
+    await p.waitForFunction(() => window.impacts.length === 1);
+    assert(await p.evaluate(() => Math.abs(window.impacts[0] - 0.54) < 0.05));
+  }
+  await b.locator('[title="Mute game sounds"]').tap();
+  await b.waitForFunction(() =>
+    window.stops.some((d) => Math.abs(d - 1.1755) < 0.045),
+  );
+  await b.waitForTimeout(810);
+  await a.locator(".player .tomato").first().click();
+  await a.waitForFunction(() => window.impacts.length === 2);
+  await b.waitForTimeout(600);
+  assert.equal(await b.evaluate(() => window.impacts.length), 1);
+  await b.locator('[title="Enable game sounds"]').tap();
+  console.log("Tomato impact synced on both clients and muted independently.");
   await click(b, "Chat");
   await click(b, "Good luck!");
   await a.locator(".bubble").waitFor();
@@ -194,7 +235,14 @@ try {
   await a.getByRole("button", { name: /Sprint/ }).click();
   await click(a, "Start game");
   await a.getByText("Taylor", { exact: true }).waitFor();
+  await a.locator(".tomato").first().click();
+  await a.waitForFunction(() => window.impacts.length === 1);
+  await a.evaluate(() => {
+    Math.random = () => 0.01;
+  });
   await click(a, "Roll dice");
+  await a.getByText("Taylor’s turn", { exact: true }).waitFor();
+  await a.getByText(/Turn passed/).waitFor();
   await a.waitForFunction(() => window.clips.length === 1);
   await a.reload();
   await a.locator(".resume").click();
@@ -256,7 +304,8 @@ try {
   await a.locator("table").waitFor();
   await a.locator('[title="Close"]').click();
   await fixture(1);
-  await move(1);
+  // A saved forced finish should run by itself without a click.
+  assert.equal(await a.locator(".pawn-target").count(), 0);
   await a.getByText(/wins!/).waitFor();
   await a.waitForFunction(() => window.clips[0] > 10);
   await a.waitForTimeout(500);
@@ -268,7 +317,7 @@ try {
   await a.waitForTimeout(370);
   assert.equal(await a.evaluate(() => window.clips.length), 1);
   console.log(
-    "All four MP3s played on their respective events. Mute stopped victory playback and silenced new rolls.",
+    "All five MP3s played on their respective events. Mute stopped victory playback and silenced new rolls.",
   );
   await checkFallback();
   async function checkFallback() {
@@ -291,8 +340,17 @@ try {
       Math.random = () => 0.95;
     });
     await p.locator(".roll").tap();
-    await p.getByText("Move pawn", { exact: true }).tap();
+    await p.waitForFunction(
+      () => JSON.parse(localStorage.getItem("ludo.local.v1")).g.p[0][0] === 0,
+    );
     await p.getByText("Roll dice", { exact: true }).waitFor();
+    await p.locator(".roll").tap();
+    await p.getByText("Pick a pawn", { exact: true }).waitFor();
+    await p.waitForTimeout(800);
+    assert.equal(await p.locator(".pawn-target").count(), 4);
+    console.log(
+      "Automatic release on six and manual choice on a second six verified.",
+    );
     await p.close();
   }
   assert.deepEqual(errors, []);

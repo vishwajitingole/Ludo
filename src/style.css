@@ -305,17 +305,21 @@ input {
   box-shadow: 0 0 0 2px var(--color);
   background: #3b386c;
 }
-.player span {
+.identity-text {
   flex: 1;
+  min-width: 0;
+}
+.player span {
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .player strong,
-.player button {
+.player .tomato {
   font-size: 24px;
 }
-.player button {
+.player .tomato {
   height: 38px;
   min-width: 38px;
   padding: 0;
@@ -511,10 +515,10 @@ output {
     height: 39px;
   }
   .player strong,
-  .player button {
+  .player .tomato {
     font-size: 17px;
   }
-  .player button {
+  .player .tomato {
     min-width: 27px;
     height: 29px;
   }
@@ -1005,20 +1009,16 @@ section {
   box-shadow: 0 0 2cqw #08ed7f;
   animation: voice 0.76s infinite alternate;
 }
-.base-face b {
+.base-face .voice-button {
   position: absolute;
   right: -14%;
   bottom: -12%;
   display: grid;
   place-items: center;
-  background: #22224a;
-  border-radius: 50%;
-  width: 45%;
-  height: 45%;
-  border: 0.24cqw solid #fff;
-}
-.base-face b.live {
-  background: #007c57;
+  width: max(19px, 49%);
+  height: max(19px, 49%);
+  border: max(1.4px, 0.23cqw) solid white;
+  pointer-events: auto;
 }
 .base-face svg {
   width: 73%;
@@ -1105,10 +1105,6 @@ section {
   width: 17px;
   flex-shrink: 0;
 }
-.mic-on {
-  color: #62f4a9;
-}
-.mic-off,
 .bot-icon {
   color: #9a9dcc;
 }
@@ -1129,6 +1125,11 @@ output {
   text-align: center;
 }
 @media (max-width: 900px) {
+  output {
+    bottom: max(4px, env(safe-area-inset-bottom));
+    padding: 5px 12px;
+    font-size: 13px;
+  }
   header {
     width: 94%;
     height: 61px;
@@ -1213,7 +1214,7 @@ output {
     width: 28px;
     height: 28px;
   }
-  .player button {
+  .player .tomato {
     height: 36px;
     min-width: 34px;
     font-size: 19px;
@@ -1290,11 +1291,8 @@ output {
     height: 22px;
     font-size: 16px;
   }
-  .player button {
+  .player .tomato {
     min-width: 30px;
-  }
-  .player .mic-off {
-    display: none;
   }
 }
 @media (max-width: 900px) and (max-height: 760px) {
@@ -1308,7 +1306,7 @@ output {
   .player {
     height: 38px;
   }
-  .player button {
+  .player .tomato {
     height: 33px;
   }
   .playing h2 {
@@ -1371,15 +1369,13 @@ output {
     font-size: 12px;
     gap: 2px;
   }
-  .player .mic-off {
-    display: none;
-  }
+
   .player strong {
     font-size: 16px;
     width: 23px;
     height: 23px;
   }
-  .player button {
+  .player .tomato {
     height: 31px;
     min-width: 30px;
   }
@@ -1422,21 +1418,21 @@ output {
   }
 }
 .matchbar .show-roster,
-.self,
+.player .self,
 .small-reaction {
   display: none;
 }
-#seat0 b,
-#seat1 b,
-#seat2.compact b {
+#seat0 .voice-button,
+#seat1 .voice-button,
+#seat2.compact .voice-button {
   top: -12%;
   bottom: auto;
 }
 @media (max-width: 900px) {
-  .self {
+  .player .self {
     display: block;
   }
-  .my-name {
+  .player .my-name {
     display: none;
   }
 }
@@ -1475,7 +1471,7 @@ output {
     height: 41px;
     padding: 0 8px;
   }
-  .in-room:has(.roll) .player button {
+  .in-room:has(.roll) .player .tomato {
     width: 44px;
     height: 38px;
   }
@@ -1521,5 +1517,137 @@ output {
 @media (max-width: 900px) {
   .cube {
     --edge: 27px;
+  }
+}
+
+/* Each microphone is attached to its own seat, independent of whose turn it is. */
+.voice-button {
+  z-index: 1;
+  transition: transform 0.17s;
+  min-width: 0;
+  padding: 0;
+  border-radius: 50%;
+  color: white;
+  background: #425078;
+  box-shadow: 0 2px 4px #0003;
+}
+.voice-button[data-status="Muted"] {
+  background: #ce3956;
+}
+.voice-button[data-status="Speaking"] {
+  background: #05865c;
+  box-shadow:
+    0 0 0 2px #5fffc1,
+    0 0 9px #1efa9880;
+}
+.voice-button.silenced {
+  background: #a66013;
+}
+.voice-button svg {
+  stroke-width: 2.6;
+}
+.player-face {
+  position: relative;
+  flex-shrink: 0;
+}
+.player-face:has(.voice-button) {
+  margin-right: 10px;
+}
+.player-face .voice-button {
+  position: absolute;
+  bottom: -3px;
+  right: -10px;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid #17143d;
+}
+.player-face .voice-button::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+}
+.player-face .voice-button svg {
+  width: 74%;
+  height: 74%;
+}
+.identity-text em {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  color: #c5ccea;
+  font-size: 12px;
+  font-style: normal;
+  line-height: 1.1;
+}
+.identity-text em[data-status="Muted"] {
+  color: #ff9fb1;
+}
+.identity-text em[data-status="Speaking"] {
+  color: #5dffbe;
+}
+.player.speaking {
+  background: linear-gradient(100deg, #174657, #171a44);
+}
+.player.active.speaking {
+  background: linear-gradient(100deg, #175950, #39366a);
+}
+.speakers {
+  display: none;
+}
+@media (max-width: 900px) {
+  .player-face .voice-button {
+    width: 19px;
+    height: 19px;
+    bottom: -4px;
+    right: -8px;
+  }
+  .player-face:has(.voice-button) {
+    margin-right: 7px;
+  }
+  .identity-text em {
+    font-size: 10px;
+    margin-top: 2px;
+  }
+  .player-face .voice-button::before {
+    inset: -7px;
+  }
+  .base-face .voice-button {
+    right: -22%;
+    bottom: -18%;
+  }
+  .base-face .voice-button::before {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+  }
+  header:has(.speakers) .logo {
+    display: none;
+  }
+  .speakers {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: calc(100% - 177px);
+    font-size: 11px;
+    line-height: 1.15;
+    color: #7ef9c6;
+  }
+  .speakers svg {
+    flex-shrink: 0;
+  }
+  .speakers > div {
+    min-width: 0;
+  }
+  .speakers strong {
+    display: block;
+    color: white;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }

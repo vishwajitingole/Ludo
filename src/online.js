@@ -11,14 +11,30 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
     [pending, setPending] = useState(false);
   const [speaking, setSpeaking] = useState({});
   const speechTimers = useRef({});
+  const mutedRef = useRef(new Set());
+  const [mutedPlayers, setMutedPlayers] = useState(mutedRef.current);
+  function togglePlayer(i, name) {
+    const next = new Set(mutedRef.current);
+    if (!next.delete(i)) {
+      next.add(i);
+      silenceVoice(i);
+      toast(name + " muted for you");
+    } else toast(name + " unmuted for you");
+    mutedRef.current = next;
+    setMutedPlayers(next);
+  }
+  function clearSpeaking(i) {
+    const timers = speechTimers.current;
+    if (!timers[i]) return;
+    clearTimeout(timers[i]);
+    delete timers[i];
+    setSpeaking((prev) => ({ ...prev, [i]: false }));
+  }
   function markSpeaking(i) {
     const timers = speechTimers.current;
     if (!timers[i]) setSpeaking((prev) => ({ ...prev, [i]: true }));
     clearTimeout(timers[i]);
-    timers[i] = setTimeout(() => {
-      delete timers[i];
-      setSpeaking((prev) => ({ ...prev, [i]: false }));
-    }, 350);
+    timers[i] = setTimeout(() => clearSpeaking(i), 350);
   }
   function resetVoice() {
     mute();
@@ -34,7 +50,11 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
   }
   function connect(options, attempt = 0) {
     clearTimeout(retry.current);
-    if (!attempt) setBusy(true);
+    if (!attempt) {
+      mutedRef.current = new Set();
+      setMutedPlayers(mutedRef.current);
+      setBusy(true);
+    }
     const s = new WebSocket(
       location.origin.replace("http", "ws") + "/api/ludo",
     );
@@ -61,7 +81,7 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
     s.onmessage = (e) => {
       if (socket.current !== s) return;
       if (typeof e.data !== "string") {
-        hear(e.data, listening.current, markSpeaking);
+        hear(e.data, listening.current, mutedRef.current, markSpeaking);
         return;
       }
       const r = JSON.parse(e.data);
@@ -69,6 +89,18 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
       if (r.error) return fail(r.error);
       if (r.to != null) return onThrow(r.from, r.to);
       if (r.reaction) return onReaction(r.from, r.reaction);
+      r.players.forEach((p, i) => {
+        if (!p?.mic) {
+          clearSpeaking(i);
+          silenceVoice(i);
+        }
+        // A vacant lobby seat can be filled by a different person.
+        if (!p && mutedRef.current.has(i)) {
+          mutedRef.current = new Set(mutedRef.current);
+          mutedRef.current.delete(i);
+          setMutedPlayers(mutedRef.current);
+        }
+      });
       current = r;
       sessionStorage.setItem("room-" + r.code, r.token);
       setBusy(false);
@@ -124,9 +156,7 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
   async function toggleMic(enabled, me) {
     if (enabled) {
       mute();
-      clearTimeout(speechTimers.current[me]);
-      delete speechTimers.current[me];
-      setSpeaking((prev) => ({ ...prev, [me]: false }));
+      clearSpeaking(me);
       send("mic", { on: false });
       return;
     }
@@ -167,6 +197,8 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
     busy,
     recovering,
     toggleMic,
+    togglePlayer,
+    mutedPlayers,
     pending,
     listen,
     speaking,

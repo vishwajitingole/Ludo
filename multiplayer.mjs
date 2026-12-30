@@ -48,10 +48,35 @@ try {
   let thrown = clients.map((s) => next(s, (m) => m.to === 5 && m.from === 2));
   send(2, "throw", { to: 5 });
   await Promise.all(thrown);
-  let rolled = clients.map((s) => next(s, (m) => m.g?.count === 1));
-  send(0, "play", { revision: snapshots[0].revision });
-  let results = await Promise.all(rolled);
-  for (let r of results) assert.deepEqual(r.g, results[0].g);
+  // All six seats begin in base. A non-six passes without input and
+  // the first six must launch a pawn on all clients without a play request.
+  let results = snapshots,
+    released = false;
+  for (let count = 1; count <= 100; count++) {
+    const { g, revision } = results[0];
+    const rolled = clients.map((s) => next(s, (m) => m.g?.count === count));
+    send(g.turn, "play", { revision });
+    results = await Promise.all(rolled);
+    for (const r of results) assert.deepEqual(r.g, results[0].g);
+    if (results[0].g.roll === 6) {
+      assert.equal(results[0].remaining, null);
+      const resolved = clients.map((s) =>
+        next(s, (m) => m.g?.count === count && !m.g.die),
+      );
+      results = await Promise.all(resolved);
+      for (const r of results) {
+        assert.deepEqual(r.g.p[g.turn], [0, -1, -1, -1]);
+        assert.equal(r.g.turn, g.turn);
+        assert.equal(r.revision, revision + 2);
+        assert.deepEqual(r.g, results[0].g);
+      }
+      released = true;
+      break;
+    }
+    assert.equal(results[0].g.turn, (g.turn + 1) % g.n);
+    assert.equal(results[0].g.event, "No move");
+  }
+  assert(released, "Expected a six within 100 rolls");
   const lost = next(clients[2], (m) => m.players?.[5]?.bot);
   clients[5].close();
   await lost;
@@ -63,7 +88,7 @@ try {
   assert.equal(restored.players[5].bot, false);
   assert.deepEqual(restored.g, results[0].g);
   console.log(
-    "Six clients synced a sprint match, reactions, a tomato throw, a roll and seat recovery.",
+    "Six clients synced a sprint match, reactions, a tomato throw, automatic pawn release and seat recovery.",
   );
   clients.forEach((_, i) => send(i, "leave"));
 } finally {

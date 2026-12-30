@@ -13,7 +13,8 @@ import {
   Flag,
   Clock3,
 } from "lucide-react";
-import { seat, colors, home, reactions, moves } from "./game";
+import { seat, colors, home, reactions } from "./game";
+import { VoiceButton, micState } from "./Voice";
 import { faces } from "./Lobby";
 import { Dice, RollDie, splat, Celebration } from "./effects";
 
@@ -131,6 +132,7 @@ export function Match({
   toast,
   bubble,
   play,
+  autoMoving,
   rematch,
   stats,
 }) {
@@ -150,23 +152,22 @@ export function Match({
       : my && !shared
         ? "Your turn"
         : current + "’s turn";
-  const detail =
-    g &&
-    (g.event ||
-      (g.die
-        ? my
-          ? "Tap a glowing pawn"
-          : "Rolled " + g.die
-        : g.p[g.turn].every((d) => d < 0)
-          ? "Roll a six to leave base"
-          : goal === 1
-            ? "Get one pawn home to win"
-            : "Bring all four pawns home"));
   const player = shared ? g.turn : me;
-  const options = g && my && g.die ? moves(g) : [];
-  const oneMove =
-    options.length &&
-    options.every((k) => g.p[g.turn][k] === g.p[g.turn][options[0]]);
+  function detail() {
+    if (autoMoving) return "Rolled " + g.roll + " · Only one move";
+    if (g.event === "No move") {
+      const last = g.history[0];
+      return (
+        players[last.player].name + " rolled " + last.roll + " · Turn passed"
+      );
+    }
+    if (g.event) return g.event;
+    if (g.die) return my ? "Tap a glowing pawn" : "Rolled " + g.die;
+    if (g.p[g.turn].every((d) => d < 0)) return "Roll a six to leave base";
+    return goal === 1
+      ? "Get one pawn home to win"
+      : "Bring all four pawns home";
+  }
   return (
     <>
       {ended && <Celebration />}
@@ -241,23 +242,31 @@ export function Match({
             id={"p" + i}
             style={{ "--color": colors[seat(i, room.n)] }}
           >
-            <strong>{p ? faces[p.face] : "＋"}</strong>
-            <span
-              title={p?.name}
-              className={i === me && !shared ? "my-name" : ""}
-            >
-              {p?.name || "Open seat"}
-              {i === me && !shared ? " (you)" : ""}
-            </span>
-            {i === me && !shared && <span className="self">You</span>}
-            {code &&
-              p &&
-              !p.bot &&
-              (p.mic ? (
-                <Mic className="mic-on" aria-label="Microphone on" />
-              ) : (
-                <MicOff className="mic-off" aria-label="Muted" />
-              ))}
+            <div className="player-face">
+              <strong>{p ? faces[p.face] : "＋"}</strong>
+              {code && p && !p.bot && (
+                <VoiceButton room={room} connection={connection} i={i} />
+              )}
+            </div>
+            <div className="identity-text">
+              <span
+                title={p?.name}
+                className={i === me && !shared ? "my-name" : ""}
+              >
+                {p?.name || "Open seat"}
+                {i === me && !shared ? " (you)" : ""}
+              </span>
+              {i === me && !shared && <span className="self">You</span>}
+              {code && p && !p.bot && (
+                <em data-status={micState(connection, p, i)}>
+                  {connection.mutedPlayers.has(i) &&
+                  !connection.speaking[i] &&
+                  p.mic
+                    ? "Muted here"
+                    : micState(connection, p, i)}
+                </em>
+              )}
+            </div>
             {p?.bot && (
               <Bot className="bot-icon" aria-label="Computer player" />
             )}
@@ -269,6 +278,7 @@ export function Match({
             {p && i !== player && (
               <button
                 disabled={recovering}
+                className="tomato"
                 title={"Throw tomato at " + p.name}
                 onClick={() => {
                   setRoster(false);
@@ -313,21 +323,21 @@ export function Match({
           <button
             key={g.count}
             className="primary roll"
-            disabled={recovering || !my || (!!g.die && !oneMove)}
-            onClick={() => play(oneMove ? options[0] : undefined)}
+            disabled={recovering || !my || !!g.die}
+            onClick={() => play()}
           >
             <RollDie value={g.roll || 5} />
-            {my
-              ? g.die
-                ? oneMove
-                  ? "Move pawn"
-                  : "Pick a pawn"
-                : "Roll dice"
-              : g.die
-                ? "Choosing…"
-                : "Waiting…"}
+            {autoMoving
+              ? "Moving…"
+              : my
+                ? g.die
+                  ? "Pick a pawn"
+                  : "Roll dice"
+                : g.die
+                  ? "Choosing…"
+                  : "Waiting…"}
           </button>
-          <p>{detail}</p>
+          <p>{detail()}</p>
         </>
       )}
     </>

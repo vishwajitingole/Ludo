@@ -11,8 +11,7 @@ export const length = (n) => Math.max(n, 4) * 13;
 export const square = (g, i, d) => (seat(i, g.n) * 13 + d) % length(g.n);
 // Exit the shared track at L - 2, then traverse five colored cells and home.
 export const finish = (n) => length(n) + 4;
-export const home = (g, i) =>
-  g.p[i].filter((d) => d === finish(g.n)).length;
+export const home = (g, i) => g.p[i].filter((d) => d === finish(g.n)).length;
 export const reactions = [
   "👋",
   "😂",
@@ -46,6 +45,19 @@ export function moves(g) {
     )
     .filter((i) => i >= 0);
 }
+// Pawns at the same distance (including in base) are interchangeable.
+// Keep the rolled die visible until its animation finishes.
+export const AUTO_MOVE_MS = 580;
+export function forcedMove(g) {
+  if (!g?.die || g.winner !== null) return null;
+  const choices = moves(g);
+  const row = g.p[g.turn];
+  const first = choices[0];
+  return choices.length && choices.every((k) => row[k] === row[first])
+    ? first
+    : null;
+}
+
 export function act(g, k, random = () => 1 + Math.floor(Math.random() * 6)) {
   if (g.winner !== null) return false;
   const i = g.turn,
