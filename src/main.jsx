@@ -1,0 +1,278 @@
+import React, { useEffect, useState, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Volume2,
+  VolumeX,
+  CircleHelp,
+  LogOut,
+  X,
+  Layers,
+  Box,
+} from "lucide-react";
+import "@fontsource/fredoka/latin-700.css";
+import "@fontsource/nunito/latin-800.css";
+import Board from "./Board";
+import { act, cpu, start } from "./game";
+import { unlock } from "./audio";
+import { prepareSounds, playSound, stopSounds } from "./sounds";
+import { Lobby, saveKey } from "./Lobby";
+import { Dice, splat } from "./effects";
+import { Match, Stats } from "./Match";
+import { useOnline } from "./online";
+import "./style.css";
+
+const preview = Array.from({ length: 7 }, (_, n) => start(n));
+const invite = new URLSearchParams(location.search).get("room") || "";
+function Sky() {
+  return (
+    <div className="sky" aria-hidden="true">
+      {Array.from({ length: 82 }, (_, i) => (
+        <span
+          key={i}
+          style={{
+            left: ((i * 137.51) % 100) + "%",
+            top: ((i * i * 1.61) % 100) + "%",
+            opacity: 0.18 + (i % 5) * 0.12,
+            fontSize: 8 + (i % 4) * 5,
+          }}
+        >
+          {i % 6 ? "•" : "✦"}
+        </span>
+      ))}
+      <div className="planet" />
+      <div className="moon" />
+    </div>
+  );
+}
+function App() {
+  const [config, setConfig] = useState({
+    n: 4,
+    mode: invite ? "join" : "bot",
+    goal: 4,
+    code: invite,
+  });
+  const [room, setRoom] = useState(null),
+    [dialog, setDialog] = useState(""),
+    [flat, setFlat] = useState(false);
+  const [sound, setSound] = useState(localStorage.ludoMuted !== "yes");
+  const [msg, setMsg] = useState(""),
+    [bubble, setBubble] = useState(null);
+  const messageTimer = useRef(),
+    chatTimer = useRef(),
+    prior = useRef();
+  const g = room?.g,
+    online = room?.code,
+    ended = g?.winner != null;
+  const my = room?.shared || g?.turn === room?.i;
+  function toast(message) {
+    clearTimeout(messageTimer.current);
+    setMsg(message);
+    messageTimer.current = setTimeout(() => setMsg(""), 2800);
+  }
+  const connection = useOnline({
+    setRoom,
+    toast,
+    onThrow: splat,
+    onReaction(from, reaction) {
+      clearTimeout(chatTimer.current);
+      setBubble({ from, reaction });
+      chatTimer.current = setTimeout(() => setBubble(null), 2300);
+    },
+    onDrop(code) {
+      setConfig((c) => ({ ...c, mode: "join", code }));
+      reset();
+    },
+  });
+  function reset() {
+    setRoom(null);
+    setFlat(false);
+    setDialog("");
+    setBubble(null);
+    stopSounds();
+  }
+  function leave() {
+    connection.leave();
+    reset();
+  }
+  function play(k) {
+    if (online) return connection.send("play", { k, revision: room.revision });
+    const next = structuredClone(g);
+    if (act(next, k)) setRoom({ ...room, g: next });
+  }
+  function rematch() {
+    if (online) return connection.send("start");
+    setRoom({ ...room, g: start(room.n, room.goal) });
+  }
+  useEffect(() => {
+    if (!g || online) return;
+    try {
+      if (ended) localStorage.removeItem(saveKey);
+      else localStorage.setItem(saveKey, JSON.stringify(room));
+    } catch {
+      toast("Storage unavailable. Local progress won’t be saved.");
+    }
+    if (!my && !ended && !dialog) {
+      const timer = setTimeout(() => play(cpu(g)), 950);
+      return () => clearTimeout(timer);
+    }
+  }, [g, dialog]);
+  useEffect(() => {
+    const before = prior.current;
+    prior.current = g;
+    if (!sound || !g || g.count === 0) {
+      stopSounds();
+      return;
+    }
+    // State snapshots also arrive for mic changes and reconnects. Only
+    // newly rolled dice or a freshly resolved move should trigger a clip.
+    if (!before) return;
+    if (ended && before.winner === null) playSound("victory");
+    else if (before.die || before.count !== g.count) {
+      if (g.event === "Captured!") playSound("capture");
+      else if (g.event === "Home!") playSound("home");
+      else if (g.count > before.count) playSound("dice");
+    }
+  }, [g, sound]);
+  useEffect(() => {
+    function escape(e) {
+      if (e.key === "Escape") setDialog("");
+    }
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, []);
+  function enableAudio() {
+    unlock();
+    if (sound) prepareSounds();
+  }
+  return (
+    <div onPointerDown={enableAudio} onKeyDown={enableAudio}>
+      <Sky />
+      <header>
+        <div className="logo">
+          <Dice />
+          Ludo<b>Pop</b>
+        </div>
+        <nav>
+          <button
+            title={sound ? "Mute game sounds" : "Enable game sounds"}
+            onClick={() => {
+              localStorage.ludoMuted = sound ? "yes" : "no";
+              if (!sound) prepareSounds();
+              setSound(!sound);
+            }}
+          >
+            {sound ? <Volume2 /> : <VolumeX />}
+          </button>
+          <button title="How to play" onClick={() => setDialog("How to play")}>
+            <CircleHelp />
+            <span>How to play</span>
+          </button>
+          {room && (
+            <button title="Leave game" onClick={() => setDialog("Leave game?")}>
+              <LogOut />
+            </button>
+          )}
+        </nav>
+      </header>
+      <main>
+        <section>
+          <Board
+            g={g || preview[room?.n || (config.mode === "join" ? 4 : config.n)]}
+            active={!!g && my && !ended && !connection.recovering && !dialog}
+            onMove={play}
+            flat={flat}
+          />
+          {room && (
+            <button className="view" onClick={() => setFlat(!flat)}>
+              {flat ? <Box /> : <Layers />}
+              {flat ? "3D view" : "Top view"}
+            </button>
+          )}
+        </section>
+        <aside className={room ? "playing" : "lobby"}>
+          {room ? (
+            <Match
+              room={room}
+              connection={connection}
+              toast={toast}
+              bubble={bubble}
+              play={play}
+              rematch={rematch}
+              stats={() => setDialog("Match stats")}
+            />
+          ) : (
+            <Lobby
+              config={config}
+              setConfig={setConfig}
+              join={connection.connect}
+              enter={setRoom}
+              busy={connection.busy}
+            />
+          )}
+        </aside>
+      </main>
+      {dialog && (
+        <div className="shade" onClick={() => setDialog("")}>
+          <aside
+            role="dialog"
+            aria-label={dialog}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              className="close"
+              title="Close"
+              onClick={() => setDialog("")}
+            >
+              <X />
+            </button>
+            <h2>{dialog}</h2>
+            {dialog === "Leave game?" ? (
+              <>
+                {!online && !ended && (
+                  <p>
+                    Your progress is saved on this device. Resume from the lobby
+                    before starting another local or bot game.
+                  </p>
+                )}
+                <button className="primary" onClick={leave}>
+                  Leave game
+                </button>
+              </>
+            ) : dialog === "Match stats" ? (
+              g && <Stats room={room} />
+            ) : (
+              <>
+                <p>
+                  Roll a six to bring a pawn out. Tap a glowing pawn to move
+                  clockwise.
+                </p>
+                <p>
+                  Land on rivals to send them back. Stars protect everyone on
+                  that square.
+                </p>
+                <p>
+                  Sixes, captures and finishing a pawn give another roll. Three
+                  sixes in a row end your turn.
+                </p>
+                <p>
+                  Finish by exact rolls. Get one pawn home in Sprint or all four
+                  in Classic.
+                </p>
+                <p>
+                  Choose Local to share a screen. Online, the game plays for you
+                  after 30 seconds per roll or move.
+                </p>
+                <p>
+                  Tap 🍅 to splat a rival. Use Chat for quick reactions or the
+                  mic for room voice.
+                </p>
+              </>
+            )}
+          </aside>
+        </div>
+      )}
+      {msg && <output>{msg}</output>}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")).render(<App />);

@@ -1,0 +1,25 @@
+{
+  "name": "ludopop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "start": "node local.js",
+    "test": "node --test test.js"
+  },
+  "dependencies": {
+    "@fontsource/fredoka": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
+    "express": "5.2.1",
+    "lucide-react": "0.468.0",
+    "react": "18.2.0",
+    "react-dom": "18.2.0",
+    "three": "0.164.1",
+    "vite": "4.5.0",
+    "ws": "8.23.1"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.58.0",
+    "prettier": "^3.10.3"
+  }
+}
