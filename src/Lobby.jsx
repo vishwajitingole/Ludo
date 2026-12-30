@@ -38,7 +38,7 @@ export function Lobby({ config, setConfig, join, enter, busy }) {
     "",
     "",
   ]);
-  const [avatar, setAvatar] = useState(Number(localStorage.ludoFace) || 0);
+  const avatar = config.avatar;
   const shared = mode === "local",
     joining = mode === "join";
   function submit(e) {
@@ -74,7 +74,7 @@ export function Lobby({ config, setConfig, join, enter, busy }) {
           <button
             type="button"
             title="Change avatar"
-            onClick={() => setAvatar((avatar + 1) % faces.length)}
+            onClick={() => change({ avatar: (avatar + 1) % faces.length })}
           >
             {faces[avatar]}
             <RefreshCw />
@@ -179,6 +179,9 @@ export function Lobby({ config, setConfig, join, enter, busy }) {
               ))}
             </div>
           </>
+        )}
+        {(joining || mode === "create") && (
+          <p className="voice-hint">Voice chat available · Mic starts muted</p>
         )}
         <button className="primary" disabled={joining && code.length !== 6}>
           <Play fill="currentColor" />

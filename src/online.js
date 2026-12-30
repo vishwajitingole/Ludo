@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from "react";
-import { hear, mute, talk } from "./audio";
+import { hear, mute, talk, silenceVoice } from "./audio";
 
 export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
   const socket = useRef(),
@@ -9,6 +9,25 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
     [recovering, setRecovering] = useState(false);
   const [listen, setListen] = useState(true),
     [pending, setPending] = useState(false);
+  const [speaking, setSpeaking] = useState({});
+  const speechTimers = useRef({});
+  function markSpeaking(i) {
+    const timers = speechTimers.current;
+    if (!timers[i]) setSpeaking((prev) => ({ ...prev, [i]: true }));
+    clearTimeout(timers[i]);
+    timers[i] = setTimeout(() => {
+      delete timers[i];
+      setSpeaking((prev) => ({ ...prev, [i]: false }));
+    }, 350);
+  }
+  function resetVoice() {
+    mute();
+    silenceVoice();
+    Object.values(speechTimers.current).forEach(clearTimeout);
+    speechTimers.current = {};
+    setSpeaking({});
+    setPending(false);
+  }
   function send(type, data = {}) {
     if (socket.current?.readyState === 1)
       socket.current.send(JSON.stringify({ type, ...data }));
@@ -42,7 +61,7 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
     s.onmessage = (e) => {
       if (socket.current !== s) return;
       if (typeof e.data !== "string") {
-        if (listening.current) hear(e.data);
+        hear(e.data, listening.current, markSpeaking);
         return;
       }
       const r = JSON.parse(e.data);
@@ -62,7 +81,7 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
     s.onclose = (event) => {
       clearTimeout(limit);
       if (socket.current !== s) return;
-      mute();
+      resetVoice();
       if (event.code === 4001) {
         if (current) onDrop(current.code);
         return fail("This seat is open in another tab.");
@@ -89,7 +108,7 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
     send("leave");
     socket.current?.close();
     socket.current = null;
-    mute();
+    resetVoice();
     setRecovering(false);
     setBusy(false);
   }
@@ -98,22 +117,45 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
       clearTimeout(retry.current);
       socket.current?.close();
       socket.current = null;
-      mute();
+      resetVoice();
     },
     [],
   );
-  async function toggleMic(enabled) {
+  async function toggleMic(enabled, me) {
     if (enabled) {
       mute();
+      clearTimeout(speechTimers.current[me]);
+      delete speechTimers.current[me];
+      setSpeaking((prev) => ({ ...prev, [me]: false }));
       send("mic", { on: false });
       return;
     }
+    if (!window.isSecureContext)
+      return toast(
+        "Voice chat needs HTTPS or localhost. Open the secure game link.",
+      );
+    if (!navigator.mediaDevices?.getUserMedia)
+      return toast("This browser doesn’t support microphone access.");
     setPending(true);
     try {
-      if (await talk(socket.current)) send("mic", { on: true });
-    } catch {
+      if (
+        await talk(
+          socket.current,
+          () => markSpeaking(me),
+          () => {
+            send("mic", { on: false });
+            toast("Microphone disconnected. Tap Unmute mic to try again.");
+          },
+        )
+      )
+        send("mic", { on: true });
+    } catch (error) {
       mute();
-      toast("Allow microphone access on HTTPS or localhost.");
+      toast(
+        error.name === "NotAllowedError"
+          ? "Allow microphone access in site settings, then tap Unmute mic."
+          : "Microphone unavailable. Check your input device and try again.",
+      );
     } finally {
       setPending(false);
     }
@@ -127,6 +169,11 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onReaction }) {
     toggleMic,
     pending,
     listen,
-    toggleListen: () => setListen((listening.current = !listening.current)),
+    speaking,
+    toggleListen: () => {
+      listening.current = !listening.current;
+      if (!listening.current) silenceVoice();
+      setListen(listening.current);
+    },
   };
 }

@@ -1,245 +1,55 @@
 import React, { useEffect, useRef } from "react";
 import * as T from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { colors, seat, square, length, moves, finish } from "./game";
-const rot = ([x, y], a) => [
-  x * Math.cos(a) - y * Math.sin(a),
-  y * Math.cos(a) + x * Math.sin(a),
-];
-function layout(n) {
-  const extended = n > 4,
-    N = Math.max(n, 4),
-    size = extended ? 20 : 15.8,
-    canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 1800;
-  const c = canvas.getContext("2d"),
-    track = [],
-    lanes = [],
-    bases = [];
-  c.translate(900, 900);
-  c.scale(1800 / size, 1800 / size);
-  function box(x, y, w, h, r, color) {
-    c.fillStyle = color;
-    c.beginPath();
-    c.roundRect(x - w / 2, y - h / 2, w, h, r);
-    c.fill();
-  }
-  function circle(x, y, r, color) {
-    c.fillStyle = color;
-    c.beginPath();
-    c.arc(x, y, r, 0, Math.PI * 2);
-    c.fill();
-  }
-  function star(x, y, r, color) {
-    c.beginPath();
-    for (let i = 0; i < 10; i++) {
-      let a = (i * Math.PI) / 5,
-        R = i % 2 ? r * 0.51 : r;
-      c.lineTo(x + R * Math.sin(a), y - R * Math.cos(a));
-    }
-    c.closePath();
-    c.fillStyle = color;
-    c.fill();
-  }
-  box(0, 0, size, size, 0.53, "#fcfcff");
-  for (let i = 0; i < N; i++) {
-    const a = (i * 2 * Math.PI) / N,
-      col = colors[i],
-      R = extended ? 8.6 : 7;
-    c.save();
-    c.rotate(a);
-    let b = extended
-        ? rot([n === 6 ? -7.92 : -7.55, 0], Math.PI / N)
-        : [-4.5, -4.5],
-      w = extended ? (n === 6 ? 3.56 : 4.1) : 5.94;
-    c.save();
-    c.translate(...b);
-    if (extended) c.rotate(Math.PI / N);
-    box(0, 0, w, w, 0.29, col);
-    box(0, 0, w * 0.77, w * 0.77, 0.4, "#0002");
-    box(0, 0.09, w * 0.74, w * 0.74, 0.35, "white");
-    bases[i] = [];
-    for (let u of [-1, 1])
-      for (let v of [-1, 1]) {
-        let x = u * w * 0.173,
-          y = v * w * 0.173 + 0.08;
-        circle(x, y, w * 0.143, col);
-        circle(x, y, w * 0.12, "#fff9");
-        let p = rot([x, y], extended ? Math.PI / N : 0);
-        bases[i].push(rot([b[0] + p[0], b[1] + p[1]], a));
-      }
-    c.restore();
-    lanes[i] = [];
-    for (let j = 0; j < 6; j++)
-      for (let k of [-1, 0, 1]) {
-        const x = -R + j,
-          launch = j === 1 && k === -1,
-          safe = j === 2 && k === 1;
-        box(x, k, 1.01, 1.01, 0.07, "#b9c3dc");
-        box(x, k, 0.94, 0.94, 0.06, launch || (!k && j) ? col : "#f5f8ff");
-        if (launch || safe) star(x, k, 0.4, launch ? "white" : "#97a5bf");
-        if (k === 0 && j) lanes[i].push(rot([x, 0], a));
-        if (!j && !k) {
-          c.fillStyle = col;
-          c.beginPath();
-          c.moveTo(x - 0.23, -0.3);
-          c.lineTo(x + 0.25, 0);
-          c.lineTo(x - 0.23, 0.3);
-          c.fill();
-        }
-      }
-    for (let j = 1; j <= 5; j++) track.push(rot([-R + j, -1], a));
-    for (let j = 5; j >= 0; j--)
-      track.push(rot([-R + j, 1], a + (2 * Math.PI) / N));
-    track.push(
-      rot([-R, 0], a + (2 * Math.PI) / N),
-      rot([-R, -1], a + (2 * Math.PI) / N),
-    );
-    let t = R - 5.5;
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.lineTo(-t, -t * Math.tan(Math.PI / N));
-    c.lineTo(-t, t * Math.tan(Math.PI / N));
-    c.fillStyle = col;
-    c.fill();
-    lanes[i].push(rot([-t + 0.5, 0], a));
-    c.restore();
-  }
-  circle(0, 0, 0.8, "#fff");
-  star(0, 0, 0.68, "#ffb20e");
-  return { canvas, size, track, lanes, bases };
-}
-export default function Board({ g, active, onMove, flat }) {
+import { buildTable, layout, pawnFactory } from "./table";
+import { faces } from "./Lobby";
+import { Mic, MicOff } from "lucide-react";
+const colorNames = ["Red", "Green", "Yellow", "Blue", "Purple", "Pink"];
+export default function Board({
+  g,
+  active,
+  onMove,
+  flat,
+  room,
+  avatar,
+  speaking,
+}) {
   const ref = useRef(),
     buttons = useRef([]),
+    badges = useRef([]),
     current = useRef();
   current.current = { g, active, onMove, flat };
   useEffect(() => {
-    const el = ref.current,
-      { size, canvas, track, lanes, bases } = layout(g.n);
+    const el = ref.current;
     let renderer;
-    try {
+    if (el.getContext("webgl2", { alpha: true, antialias: true })) {
       renderer = new T.WebGLRenderer({
         alpha: true,
         antialias: true,
         canvas: el,
       });
-    } catch {}
-    const scene = new T.Scene(),
-      cam = new T.OrthographicCamera(
-        -size * 0.57,
-        size * 0.57,
-        size * 0.51,
-        -size * 0.51,
-        0.1,
-        100,
-      );
-    cam.position.z = 40;
-    const group = new T.Group();
-    scene.add(group);
-    let light = new T.DirectionalLight(0xfff7ef, 2.15);
-    light.position.set(-6, 12, 6);
-    scene.add(light, new T.HemisphereLight(0xffffff, 0xbec5ff, 1.8));
-    function mesh(parent, geo, mat, x, y, z) {
-      let obj = new T.Mesh(geo, mat);
-      obj.position.set(x, y, z);
-      parent.add(obj);
-      return obj;
     }
-    for (let [y, col] of [
-      [-0.75, 0x4653b7],
-      [-0.53, 0x8495ec],
-      [-0.32, 0xf4f7ff],
-    ])
-      mesh(
-        group,
-        new RoundedBoxGeometry(size, 0.59, size, 4, 0.27),
-        new T.MeshStandardMaterial({ color: col }),
-        0,
-        y,
-        0,
-      );
-    const tex = new T.CanvasTexture(canvas);
-    tex.colorSpace = T.SRGBColorSpace;
-    tex.anisotropy = 4;
-    mesh(
-      group,
-      new T.PlaneGeometry(size, size),
-      new T.MeshBasicMaterial({ map: tex, transparent: true }),
-      0,
-      0,
-      0,
-    ).rotation.x = -Math.PI / 2;
+    el.dataset.rendering = renderer ? "3d" : "2d";
+    const table = layout(g.n, !!renderer);
+    const { size, canvas, track, lanes, bases, anchors } = table;
+    const scene = new T.Scene(),
+      group = new T.Group();
+    const cam = new T.PerspectiveCamera(21, 1368 / 1224, 0.1, size * 6);
+    cam.position.z = size * 2.8;
+    scene.add(group);
+    const sun = new T.DirectionalLight(0xfffaff, 1.94);
+    sun.position.set(-6, 9, 5);
+    const fill = new T.DirectionalLight(0xeeeaff, 0.68);
+    fill.position.set(5, -4, 6);
+    scene.add(sun, fill, new T.HemisphereLight(0xfffaff, 0xc3c5ff, 1.62));
+    if (renderer) buildTable(group, table);
     const pieces = [],
-      L = length(g.n);
+      L = length(g.n),
+      createPawn = pawnFactory();
     g.p.forEach((row, i) =>
       row.forEach((_, k) => {
-        let s = seat(i, g.n),
-          col = colors[s],
-          o = new T.Group();
-        group.add(o);
-        const mat = new T.MeshPhongMaterial({
-          color: col,
-          specular: 0x999999,
-          shininess: 38,
-        });
-        mesh(
-          o,
-          new T.LatheGeometry(
-            [
-              [0, 0],
-              [0.42, 0],
-              [0.49, 0.06],
-              [0.5, 0.14],
-              [0.45, 0.22],
-              [0.34, 0.31],
-              [0.24, 0.55],
-              [0.23, 0.75],
-              [0, 0.8],
-            ].map((p) => new T.Vector2(...p)),
-            40,
-          ),
-          mat,
-          0,
-          0,
-          0,
-        );
-        mesh(o, new T.SphereGeometry(0.405, 40, 28), mat, 0, 0.99, 0);
-        mesh(
-          o,
-          new T.TorusGeometry(0.458, 0.025, 8, 40),
-          new T.MeshBasicMaterial({
-            color: 0xffffff,
-            opacity: 0.55,
-            transparent: true,
-          }),
-          0,
-          0.2,
-          0,
-        ).rotation.x = Math.PI / 2;
-        for (let j = 0; j < 6; j++)
-          mesh(
-            o,
-            new T.CircleGeometry(0.48 + j * 0.05, 32),
-            new T.MeshBasicMaterial({
-              color: 0x141137,
-              transparent: true,
-              opacity: 0.1,
-            }),
-            0.1,
-            0.012 + j * 0.001,
-            -0.07,
-          ).rotation.x = -Math.PI / 2;
-        let ring = mesh(
-          o,
-          new T.RingGeometry(0.56, 0.68, 40),
-          new T.MeshBasicMaterial({ color: 0xffed39 }),
-          0,
-          0.04,
-          0,
-        );
-        ring.rotation.x = -Math.PI / 2;
-        pieces.push({ i, k, s, col, o, ring });
+        const s = seat(i, g.n);
+        pieces.push({ i, k, s, col: colors[s], ...createPawn(group, s) });
       }),
     );
     let frame, prev, priorFlat, priorActive;
@@ -251,26 +61,48 @@ export default function Board({ g, active, onMove, flat }) {
           ? track[square(g, p.i, d)]
           : lanes[p.s][d - L + 1];
     const ctx = !renderer && el.getContext("2d");
+    let tilt = current.current.flat ? 1 : 0,
+      lastTime = 0;
     el.width = 1368;
     el.height = 1224;
-    renderer?.setSize(1368, 1224, false);
+    const resize = new ResizeObserver(() => {
+      const width = Math.min(
+        1600,
+        Math.round(
+          el.clientWidth * Math.min(2.5, window.devicePixelRatio || 1),
+        ),
+      );
+      if (renderer && width > 0)
+        renderer.setSize(width, Math.round((width * 1224) / 1368), false);
+      prev = null;
+    });
+    resize.observe(el);
     function draw(time) {
       const { g, active, flat } = current.current;
-      let change = prev !== g || flat !== priorFlat || active !== priorActive;
-      priorActive = active;
+      const dt = Math.min(40, time - lastTime);
+      lastTime = time;
+      const target = flat ? 1 : 0;
+      let change =
+        prev !== g ||
+        flat !== priorFlat ||
+        active !== priorActive ||
+        target !== tilt;
       if (!change && !draw.last && (!active || !g.die || reduced.matches)) {
         frame = requestAnimationFrame(draw);
         return;
       }
       prev = g;
       priorFlat = flat;
-      group.rotation.set(
-        flat ? Math.PI / 2 : 1.02,
-        flat ? 0 : -0.115,
-        0,
-        "XYZ",
-      );
-      cam.zoom = flat ? 0.97 : 1;
+      priorActive = active;
+      tilt = reduced.matches
+        ? target
+        : tilt +
+          Math.sign(target - tilt) *
+            Math.min(dt / 390, Math.abs(target - tilt));
+      const ease = tilt * tilt * (3 - 2 * tilt);
+      group.rotation.x = 0.93 + (Math.PI / 2 - 0.93) * ease;
+      group.position.y = size * 0.041 * (1 - ease);
+      cam.zoom = 1 - (g.n > 4 ? 0.104 : 0.024) * ease;
       cam.updateProjectionMatrix();
       let legal = active ? moves(g) : [],
         moving = false;
@@ -326,7 +158,10 @@ export default function Board({ g, active, onMove, flat }) {
           z = from[1] * (1 - t) + to[1] * t;
           height = 4 * t * (1 - t) * (p.duration === 360 ? 1.45 : 0.43);
         }
-        o.position.set(x, height, z);
+        const y = distance < 0 ? 0.01 : 0.18;
+        o.position.set(x, height + y, z);
+        p.shadow.position.set(x + 0.123 * scale, y + 0.006, z + 0.105 * scale);
+        p.shadow.scale.setScalar(scale * (1 + height * 0.15));
         o.scale.setScalar(scale);
       }
       if (change || moving || legal.length || draw.last) {
@@ -335,8 +170,25 @@ export default function Board({ g, active, onMove, flat }) {
           ctx.clearRect(0, 0, 1368, 1224);
           ctx.drawImage(canvas, 84, 12, 1200, 1200);
         }
+        if (change) {
+          g.p.forEach((_, i) => {
+            const badge = badges.current[i];
+            if (!badge) return;
+            const [x, z] = anchors[seat(i, g.n)];
+            const screen = group
+              .localToWorld(new T.Vector3(x, 0, z))
+              .project(cam);
+            const u = renderer ? (screen.x + 1) * 50 : 50 + (x / size) * 87.72;
+            const v = renderer ? (1 - screen.y) * 50 : 50 + (z / size) * 98.04;
+            badge.style.left = Math.min(94.6, Math.max(5.4, u)) + "%";
+            // Leave headroom for the pawns on the far edge of a tilted board.
+            const offset =
+              g.n > 4 && i === 1 ? -2.1 : g.n === 6 && i === 4 ? -2 : 0;
+            badge.style.top = Math.min(96, Math.max(3, v + offset)) + "%";
+          });
+        }
         for (let p of pieces) {
-          const v = p.o.localToWorld(new T.Vector3(0, 0.6, 0)).project(cam);
+          const v = p.o.localToWorld(new T.Vector3(0, 0.72, 0)).project(cam);
           p.x = renderer
             ? (v.x + 1) * 684
             : 684 + (p.o.position.x * 1200) / size;
@@ -349,13 +201,35 @@ export default function Board({ g, active, onMove, flat }) {
             btn.style.top = (p.y / 1224) * 100 + "%";
           }
           if (ctx) {
+            const radius = (605 / size) * p.o.scale.x;
+            ctx.save();
+            ctx.translate(p.x, p.y);
             ctx.beginPath();
-            ctx.arc(p.x, p.y, 35 * p.o.scale.x, 0, 7);
+            ctx.arc(0, 0, radius, 0, 2 * Math.PI);
+            ctx.shadowColor = "#26235499";
+            ctx.shadowBlur = radius * 0.35;
+            ctx.shadowOffsetY = radius * 0.15;
             ctx.fillStyle = p.col;
             ctx.fill();
-            ctx.strokeStyle = p.ring.visible ? "yellow" : "white";
-            ctx.lineWidth = 6;
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetY = 0;
+            ctx.strokeStyle = p.ring.visible ? "#fff243" : "#ffd45a";
+            ctx.lineWidth = radius * 0.13;
             ctx.stroke();
+            const shine = ctx.createRadialGradient(
+              -radius * 0.34,
+              -radius * 0.4,
+              0,
+              0,
+              0,
+              radius * 0.85,
+            );
+            shine.addColorStop(0, "#fff");
+            shine.addColorStop(0.42, p.col);
+            shine.addColorStop(1, "#2c0c394d");
+            ctx.fillStyle = shine;
+            ctx.fill();
+            ctx.restore();
           }
         }
         draw.last = moving;
@@ -365,7 +239,7 @@ export default function Board({ g, active, onMove, flat }) {
     draw(0);
     function hit(e) {
       let r = el.getBoundingClientRect(),
-        best = 64,
+        best = Math.max(64, (1368 * 19) / r.width),
         result;
       for (let p of pieces)
         if (p.ring.visible) {
@@ -387,18 +261,55 @@ export default function Board({ g, active, onMove, flat }) {
     el.onpointermove = (e) =>
       (el.style.cursor = hit(e) ? "pointer" : "default");
     return () => {
+      resize.disconnect();
       cancelAnimationFrame(frame);
       scene.traverse((o) => {
         o.geometry?.dispose();
+        o.material?.map?.dispose();
+        o.material?.matcap?.dispose();
         o.material?.dispose();
+        if (o.isInstancedMesh) o.dispose();
       });
-      tex.dispose();
+
       renderer?.dispose();
     };
   }, [g.n]);
   return (
     <>
       <canvas ref={ref} aria-label="Ludo board" />
+      {g.p.map((_, i) => {
+        const p = room?.players[i],
+          s = seat(i, g.n),
+          turn = room?.g && g.turn === i;
+        const name = room ? p?.name || "Open seat" : "Player " + (i + 1);
+        const face = room ? p?.face : (avatar + i) % faces.length;
+        const status = room?.code && p && !p.bot;
+        return (
+          <div
+            key={i}
+            ref={(node) => {
+              badges.current[i] = node;
+            }}
+            id={"seat" + i}
+            style={{ "--color": colors[s] }}
+            role="img"
+            aria-label={colorNames[s] + " · " + name}
+            className={
+              "base-face" +
+              (turn ? " turn" : "") +
+              (speaking[i] && p?.mic ? " speaking" : "") +
+              (g.n > 4 ? " compact" : "")
+            }
+          >
+            <span>{faces[face] || "+"}</span>
+            {status && (
+              <b className={p.mic ? "live" : ""}>
+                {p.mic ? <Mic /> : <MicOff />}
+              </b>
+            )}
+          </div>
+        );
+      })}
       {active &&
         moves(g).map((k) => {
           const d = g.p[g.turn][k];

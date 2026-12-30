@@ -50,6 +50,7 @@ function App() {
     mode: invite ? "join" : "bot",
     goal: 4,
     code: invite,
+    avatar: Number(localStorage.ludoFace) || 0,
   });
   const [room, setRoom] = useState(null),
     [dialog, setDialog] = useState(""),
@@ -145,7 +146,11 @@ function App() {
     if (sound) prepareSounds();
   }
   return (
-    <div onPointerDown={enableAudio} onKeyDown={enableAudio}>
+    <div
+      onClick={enableAudio}
+      onPointerDown={enableAudio}
+      onKeyDown={enableAudio}
+    >
       <Sky />
       <header>
         <div className="logo">
@@ -153,6 +158,14 @@ function App() {
           Ludo<b>Pop</b>
         </div>
         <nav>
+          <button
+            className="camera"
+            title={flat ? "3D view" : "Top view"}
+            onClick={() => setFlat(!flat)}
+          >
+            {flat ? <Box /> : <Layers />}
+            <span>{flat ? "3D view" : "Top view"}</span>
+          </button>
           <button
             title={sound ? "Mute game sounds" : "Enable game sounds"}
             onClick={() => {
@@ -174,20 +187,17 @@ function App() {
           )}
         </nav>
       </header>
-      <main>
+      <main className={room ? "in-room" : "setup"}>
         <section>
           <Board
             g={g || preview[room?.n || (config.mode === "join" ? 4 : config.n)]}
             active={!!g && my && !ended && !connection.recovering && !dialog}
             onMove={play}
             flat={flat}
+            room={room}
+            avatar={config.avatar}
+            speaking={connection.speaking}
           />
-          {room && (
-            <button className="view" onClick={() => setFlat(!flat)}>
-              {flat ? <Box /> : <Layers />}
-              {flat ? "3D view" : "Top view"}
-            </button>
-          )}
         </section>
         <aside className={room ? "playing" : "lobby"}>
           {room ? (
@@ -263,8 +273,9 @@ function App() {
                   after 30 seconds per roll or move.
                 </p>
                 <p>
-                  Tap 🍅 to splat a rival. Use Chat for quick reactions or the
-                  mic for room voice.
+                  Tap 🍅 to splat a rival. In Online rooms tap Unmute mic to
+                  speak, then Mute mic to stop. Headphones control incoming
+                  voices. A green ring marks the speaker.
                 </p>
               </>
             )}

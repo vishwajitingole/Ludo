@@ -72,6 +72,11 @@ function play(r, k) {
     schedule(r);
   }
 }
+function availableFace(players, choice) {
+  let face = Number.isInteger(choice) ? Math.abs(choice % 8) : 0;
+  while (players.some((player) => player?.face === face)) face = (face + 1) % 8;
+  return face;
+}
 function attach(s, m) {
   if (!["create", "join", "resume"].includes(m.type)) return;
   let r;
@@ -100,7 +105,7 @@ function attach(s, m) {
       name = name.slice(0, 11) + " #" + (i + 1);
     r.players[i] = {
       name,
-      face: Number.isInteger(m.face) ? Math.abs(m.face % 8) : 0,
+      face: availableFace(r.players, m.face),
     };
   } else {
     r.players[i] = { ...r.players[i], mic: false, bot: false };
@@ -182,9 +187,14 @@ sockets.on("connection", (s, req) => {
       publish(r);
     }
     if (m.type === "start" && r.host === i && (!r.g || r.g.winner !== null)) {
-      r.players = r.players.map(
-        (p, j) => p || { name: "Bot " + (j + 1), face: j + 1, bot: true },
-      );
+      r.players.forEach((p, j) => {
+        if (!p)
+          r.players[j] = {
+            name: "Bot " + (j + 1),
+            face: availableFace(r.players, j),
+            bot: true,
+          };
+      });
       r.g = start(r.n, r.goal);
       r.revision++;
       schedule(r);

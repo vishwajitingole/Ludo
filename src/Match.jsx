@@ -13,9 +13,9 @@ import {
   Flag,
   Clock3,
 } from "lucide-react";
-import { seat, colors, home, reactions } from "./game";
+import { seat, colors, home, reactions, moves } from "./game";
 import { faces } from "./Lobby";
-import { Dice, splat, Celebration } from "./effects";
+import { Dice, RollDie, splat, Celebration } from "./effects";
 
 function Clock({ deadline }) {
   const [time, setTime] = useState(Date.now);
@@ -85,7 +85,7 @@ export function Stats({ room }) {
 }
 function Tools({ room, connection, toast }) {
   const { listen, toggleListen, toggleMic, pending, recovering } = connection;
-  const mic = room.players[room.i].mic;
+  const mic = room.players[room.i].mic && !recovering;
   return (
     <div className="tools">
       <button
@@ -105,14 +105,18 @@ function Tools({ room, connection, toast }) {
         <Copy />
       </button>
       <button
-        className={mic ? "selected" : ""}
+        className={"talk" + (mic ? " live" : "")}
+        aria-pressed={!!mic}
         disabled={recovering || pending}
         title={mic ? "Mute microphone" : "Unmute microphone"}
-        onClick={() => toggleMic(mic)}
+        onClick={() => toggleMic(mic, room.i)}
       >
         {mic ? <Mic /> : <MicOff />}
+        {pending ? "Connecting…" : mic ? "Mute mic" : "Unmute mic"}
       </button>
       <button
+        aria-pressed={listen}
+        className="hear"
         title={listen ? "Mute voice chat" : "Listen to voice chat"}
         onClick={toggleListen}
       >
@@ -133,6 +137,7 @@ export function Match({
   const { code, g, goal, players, i: me, shared, host } = room;
   const { send, recovering } = connection;
   const [chat, setChat] = useState(false);
+  const [roster, setRoster] = useState(false);
   const ended = g?.winner != null;
   const my = shared || g?.turn === me;
   const waiting = !g;
@@ -158,6 +163,10 @@ export function Match({
             ? "Get one pawn home to win"
             : "Bring all four pawns home"));
   const player = shared ? g.turn : me;
+  const options = g && my && g.die ? moves(g) : [];
+  const oneMove =
+    options.length &&
+    options.every((k) => g.p[g.turn][k] === g.p[g.turn][options[0]]);
   return (
     <>
       {ended && <Celebration />}
@@ -167,6 +176,18 @@ export function Match({
           {goal === 1 ? <Zap /> : <Flag />}
           {goal === 1 ? "Sprint" : "Classic"}
         </span>
+        {g && (
+          <button
+            className="show-roster"
+            aria-expanded={roster}
+            onClick={() => {
+              setChat(false);
+              setRoster(!roster);
+            }}
+          >
+            Players 🍅
+          </button>
+        )}
         {room.deadline && !recovering && <Clock deadline={room.deadline} />}
         {g && (
           <button title="Match stats" onClick={stats}>
@@ -179,7 +200,10 @@ export function Match({
             disabled={recovering}
             aria-expanded={chat}
             title="Quick chat"
-            onClick={() => setChat(!chat)}
+            onClick={() => {
+              setRoster(false);
+              setChat(!chat);
+            }}
           >
             <SmilePlus />
             Chat
@@ -205,43 +229,68 @@ export function Match({
         {ended && <Trophy />}
         {recovering ? "Reconnecting…" : title}
       </h2>
-      {players.map((p, i) => (
-        <div
-          key={i}
-          className={"player " + (g?.turn === i ? "active" : "")}
-          id={"p" + i}
-          style={{ "--color": colors[seat(i, room.n)] }}
-        >
-          <strong>{p ? faces[p.face] : "＋"}</strong>
-          <span title={p?.name}>
-            {p?.name || "Open seat"}
-            {i === me && !shared ? " (you)" : ""}
-          </span>
-          {p?.mic && <Mic />}
-          {p?.bot && <Bot />}
-          {g && (
-            <small>
-              {home(g, i)}/{goal}
-            </small>
-          )}
-          {p && i !== player && (
-            <button
-              disabled={recovering}
-              title={"Throw tomato at " + p.name}
-              onClick={() =>
-                code ? send("throw", { to: i }) : splat(player, i)
-              }
+      <div className={"roster" + (roster ? " open" : "")}>
+        {players.map((p, i) => (
+          <div
+            key={i}
+            className={
+              "player " +
+              (g?.turn === i ? "active" : "") +
+              (connection.speaking[i] && p?.mic ? " speaking" : "")
+            }
+            id={"p" + i}
+            style={{ "--color": colors[seat(i, room.n)] }}
+          >
+            <strong>{p ? faces[p.face] : "＋"}</strong>
+            <span
+              title={p?.name}
+              className={i === me && !shared ? "my-name" : ""}
             >
-              🍅
-            </button>
-          )}
-          {bubble?.from === i && (
-            <div role="status" className="bubble">
-              {bubble.reaction}
-            </div>
-          )}
+              {p?.name || "Open seat"}
+              {i === me && !shared ? " (you)" : ""}
+            </span>
+            {i === me && !shared && <span className="self">You</span>}
+            {code &&
+              p &&
+              !p.bot &&
+              (p.mic ? (
+                <Mic className="mic-on" aria-label="Microphone on" />
+              ) : (
+                <MicOff className="mic-off" aria-label="Muted" />
+              ))}
+            {p?.bot && (
+              <Bot className="bot-icon" aria-label="Computer player" />
+            )}
+            {g && (
+              <small>
+                {home(g, i)}/{goal}
+              </small>
+            )}
+            {p && i !== player && (
+              <button
+                disabled={recovering}
+                title={"Throw tomato at " + p.name}
+                onClick={() => {
+                  setRoster(false);
+                  code ? send("throw", { to: i }) : splat(player, i);
+                }}
+              >
+                🍅
+              </button>
+            )}
+            {bubble?.from === i && (
+              <div role="status" className="bubble">
+                {bubble.reaction}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      {bubble && (
+        <div className="small-reaction">
+          {faces[players[bubble.from]?.face]} {bubble.reaction}
         </div>
-      ))}
+      )}
       {waiting || ended ? (
         <>
           {!code || host === me ? (
@@ -264,13 +313,15 @@ export function Match({
           <button
             key={g.count}
             className="primary roll"
-            disabled={recovering || !my || !!g.die}
-            onClick={() => play()}
+            disabled={recovering || !my || (!!g.die && !oneMove)}
+            onClick={() => play(oneMove ? options[0] : undefined)}
           >
-            <Dice value={g.roll || 5} />
+            <RollDie value={g.roll || 5} />
             {my
               ? g.die
-                ? "Pick a pawn"
+                ? oneMove
+                  ? "Move pawn"
+                  : "Pick a pawn"
                 : "Roll dice"
               : g.die
                 ? "Choosing…"

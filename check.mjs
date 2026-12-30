@@ -12,17 +12,28 @@ const browser = await chromium.launch({
 const url = "http://127.0.0.1:3099/";
 try {
   let a = await browser.newPage({ viewport: { width: 1280, height: 800 } }),
-    b = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    b = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
   const errors = [];
   for (let p of [a, b]) {
     await p.addInitScript(() => {
       window.clips = [];
       window.stops = [];
+      window.voices = 0;
       const proto = AudioBufferSourceNode.prototype;
       const start = proto.start,
         stop = proto.stop;
       proto.start = function (...args) {
-        if (this.buffer.duration > 0.5) window.clips.push(this.buffer.duration);
+        if (!this.loop && this.buffer.duration > 0.5)
+          window.clips.push(this.buffer.duration);
+        else if (
+          this.buffer.sampleRate === 16000 &&
+          this.buffer.length === 1024
+        )
+          window.voices++;
         return start.apply(this, args);
       };
       proto.stop = function (...args) {
@@ -40,6 +51,18 @@ try {
   await a.goto(url);
   await a.waitForTimeout(850);
   await a.screenshot({ path: "/tmp/ludo.png" });
+  assert.equal(await a.locator("canvas").getAttribute("data-rendering"), "3d");
+  assert.deepEqual(
+    await a
+      .locator(".base-face")
+      .evaluateAll((nodes) =>
+        nodes.map((n) => n.getAttribute("aria-label").split(" ")[0]),
+      ),
+    ["Red", "Green", "Yellow", "Blue"],
+  );
+  await click(a, "5");
+  await a.waitForTimeout(400);
+  await a.screenshot({ path: "/tmp/board5.png" });
   await click(a, "6");
   await click(a, "Online");
   await a.waitForTimeout(550);
@@ -52,10 +75,15 @@ try {
       if (Buffer.isBuffer(payload) && payload.length === 2050) packets++;
     }),
   );
+  await b.goto(url);
+  await b.waitForTimeout(450);
+  await b.screenshot({ path: "/tmp/phonelobby.png", fullPage: true });
+  await click(b, "Online");
+  await b.screenshot({ path: "/tmp/phoneonline.png", fullPage: true });
   await b.goto(url + "?room=" + code);
   await b.getByRole("button", { name: "Join room" }).click();
   await a.locator('[title="Unmute microphone"]').click();
-  await b.locator(".player svg").first().waitFor({ state: "attached" });
+  await b.locator(".player .mic-on").first().waitFor({ state: "visible" });
   await b.waitForTimeout(900);
   if (!packets) throw Error("No simulated voice received");
   console.log("Received voice packets", packets);
@@ -63,6 +91,89 @@ try {
   await click(a, "Start game");
   await b.locator(".roll").waitFor();
   await b.screenshot({ path: "/tmp/mobile.png", fullPage: true });
+  assert.equal(await b.locator(".base-face").count(), 6);
+  const badges = await b.locator(".base-face span").allInnerTexts();
+  assert.equal(new Set(badges).size, 6);
+  assert.deepEqual(badges, await b.locator(".player strong").allInnerTexts());
+  assert.equal(await b.locator(".talk").innerText(), "Unmute mic");
+  // Chrome's default fake mic can be silent. Use a non-silent stream
+  // to check both playback and the voice activity indicators during play.
+  for (const page of [a, b])
+    await page.evaluate(() => {
+      const ctx = new AudioContext();
+      const out = ctx.createMediaStreamDestination();
+      const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const data = noise.getChannelData(0);
+      for (let i = 0; i < data.length; i++)
+        data[i] = (Math.random() - 0.5) * 0.2;
+      const source = ctx.createBufferSource();
+      source.buffer = noise;
+      source.loop = true;
+      source.connect(out);
+      source.start();
+      navigator.mediaDevices.getUserMedia = async () => out.stream.clone();
+    });
+  await b.locator(".talk").tap();
+  await a.waitForFunction(() => window.voices > 2);
+  await a.locator("#seat1.speaking").waitFor();
+  await a.locator(".talk").click();
+  await b.locator("#seat0.speaking").waitFor();
+  await b.screenshot({ path: "/tmp/live.png" });
+  await a.screenshot({ path: "/tmp/desktop.png" });
+  await b.locator(".hear").tap();
+  const before = await b.evaluate(() => window.voices);
+  await b.waitForTimeout(400);
+  assert.equal(await b.evaluate(() => window.voices), before);
+  await b.locator(".hear").tap();
+  await b.waitForFunction((count) => window.voices > count, before);
+  await b.locator(".talk").tap();
+  await a.locator("#p1 .mic-off").waitFor({ state: "attached" });
+  const paused = await a.evaluate(() => window.voices);
+  await a.waitForTimeout(400);
+  assert.equal(await a.evaluate(() => window.voices), paused);
+  await a.locator(".talk").click();
+  console.log(
+    "Two-way in-game voice, speaking indicators, mic and incoming mute verified.",
+  );
+  for (const [width, height] of [
+    [568, 320],
+    [667, 375],
+    [320, 568],
+    [375, 667],
+    [360, 800],
+    [430, 932],
+    [844, 390],
+    [768, 1024],
+    [390, 844],
+  ]) {
+    await b.setViewportSize({ width, height });
+    await b.waitForTimeout(180);
+    const sizes = await b.evaluate(() => [
+      document.documentElement.scrollWidth,
+      document.documentElement.scrollHeight,
+      document.querySelector(".roll").getBoundingClientRect().bottom,
+    ]);
+    console.log(width, height, sizes);
+    assert(sizes[0] <= width && sizes[1] <= height && sizes[2] <= height);
+    assert(
+      await b
+        .locator(".show-roster")
+        .evaluate(
+          (el) =>
+            el.scrollWidth <= el.clientWidth &&
+            el.scrollHeight <= el.clientHeight,
+        ),
+    );
+    await b.screenshot({ path: "/tmp/phone" + width + ".png", fullPage: true });
+    if (width === 320 || height === 320) {
+      await b.locator(".show-roster").tap();
+      await b.locator(".player button").first().waitFor();
+      await b.locator(".show-roster").tap();
+    }
+  }
+  await b.locator(".camera").tap();
+  await b.waitForTimeout(800);
+  await b.screenshot({ path: "/tmp/top.png" });
   await a.locator(".player button").first().click();
   await b.locator(".fx").first().waitFor();
   await click(b, "Chat");
@@ -159,6 +270,31 @@ try {
   console.log(
     "All four MP3s played on their respective events. Mute stopped victory playback and silenced new rolls.",
   );
+  await checkFallback();
+  async function checkFallback() {
+    const p = await browser.newPage({
+      viewport: { width: 375, height: 667 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    p.on("pageerror", (e) => errors.push(e));
+    await p.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        return type === "webgl2" ? null : get.call(this, type, ...args);
+      };
+    });
+    await p.goto(url);
+    await p.getByText("Start game", { exact: true }).tap();
+    await p.locator("canvas[data-rendering='2d']").waitFor();
+    await p.evaluate(() => {
+      Math.random = () => 0.95;
+    });
+    await p.locator(".roll").tap();
+    await p.getByText("Move pawn", { exact: true }).tap();
+    await p.getByText("Roll dice", { exact: true }).waitFor();
+    await p.close();
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
