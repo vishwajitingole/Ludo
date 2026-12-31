@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 284">
+  <defs>
+    <linearGradient id="bang" x2="0" y2="1">
+      <stop stop-color="#fff76e"/><stop offset=".55" stop-color="#ffbd12"/><stop offset="1" stop-color="#ff5326"/>
+    </linearGradient>
+    <pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r="2.6" fill="#ec420e"/>
+    </pattern>
+  </defs>
+  <g stroke="#40134c" stroke-linejoin="round">
+    <defs><path id="burst" stroke-width="6" d="M6 111L83 114 35 42 112 81 119 17 166 71 224 12 215 78 306 37 273 105 353 97 302 146 345 199 264 182 291 248 211 208 181 274 151 204 63 249 96 190 11 208 63 154Z"/></defs><use href="#burst" fill="url(#bang)"/>
+    <use href="#burst" fill="url(#dots)" opacity=".35" transform="translate(18 14)scale(.9)"/>
+    <path d="M22 126L102 128 71 78 151 112 148 67 206 110 262 78 242 126 327 120 262 147 310 173 211 157 246 207 182 179 181 236 147 178 96 212 130 160 43 183 99 148Z" fill="#fff4a7" stroke="none"/>
+    <path d="M53 53L24 27M80 48L68 14M304 214L331 236M321 70L345 49" stroke-width="9" stroke-linecap="round"/>
+    <g transform="translate(215 64) rotate(32)" stroke-width="5">
+      <path d="M-34 -9C-41 -61 40 -61 34 -10L27 46C24 86 -26 86 -28 46Z" fill="#1364c5"/>
+      <path d="M-34 -16C-41 -68 40 -68 34 -17L27 39C24 79 -26 79 -28 39Z" fill="#49eff7"/>
+      <path d="M-32 16Q-23 -15 0 -25Q23 -15 32 16L30 32Q14 0 0 -8Q-14 0 -30 32Z" fill="#ff568c"/>
+      <path d="M-21 -35Q-11 -45 4 -42" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none"/>
+    </g>
+  </g>
+</svg>
