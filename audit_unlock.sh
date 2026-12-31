@@ -10,19 +10,26 @@ UA="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 
 PAY_ORACLE="https://renownapp.com/order/payment"
 KNOWN_FANID="998201344557599695"
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK_DIR="${SYKE_AUDIT_DIR:-/tmp/syke_audit}"
 STATE_DIR="$WORK_DIR/state"
-OUT_DIR="${SYKE_OUT_DIR:-$WORK_DIR/downloads}"
+OUT_DIR="${SYKE_OUT_DIR:-$SCRIPT_DIR}"
 FANID_FILE="$STATE_DIR/fanid"
 
 SITES=(
   "subhashree|https://againsubha.infly.app|againsubha"
   "mk|https://mekajalpandey.syke.club|mekajalpandey"
   "rashmi|https://syke.club/resmi_nair|resmi_nair"
+  "rupsa|https://rupsasaha20.syke.club/|rupsasaha20"
+  "nehal|https://nehalvadoliya.syke.club/|nehalvadoliya"
+  "tanya|https://tanyaarora.syke.club/|tanyaarora"
+  "hiral|https://Radadiya93.syke.club/|Radadiya93"
+  "alina|https://dilsealina.syke.club/|dilsealina"
 )
 
 SITE_FILTER=""
 MODE="run"
+NO_DOWNLOAD=0
 
 log()  { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 warn() { printf '[%s] ! %s\n' "$(date +%H:%M:%S)" "$*" >&2; }
@@ -90,13 +97,21 @@ verify_otp() {
 }
 
 discover() {
-  local tier tid tiers
+  local tier tid tiers fallback="$STATE_DIR/$S_KEY.posts.html"
   S_REFERER="$S_HOME"
   curl -s -A "$UA" -b "$S_JAR" "$S_HOME" -o "$S_HOME_HTML"
+  if [ "$(wc -c < "$S_HOME_HTML" | tr -d ' ')" -lt 10000 ]; then
+    curl -s -A "$UA" -b "$S_JAR" "$S_ORIGIN/posts/$S_ARTIST" -o "$fallback"
+    cat "$fallback" >> "$S_HOME_HTML"
+  fi
   : > "$S_IDS"
 
   grep -oE "showpaymentmodal2\('post','[0-9]{18}','[0-9]+'" "$S_HOME_HTML" \
     | sed -E "s/.*'([0-9]{18})','([0-9]+)'/\1\t\2\tstandalone/" >> "$S_IDS"
+
+  grep -oE "data-pid=\"[0-9]{18}\"|/post/blur/[0-9]{18}" "$S_HOME_HTML" \
+    | grep -oE "[0-9]{18}" \
+    | awk '{print $1 "\t0\tpost"}' >> "$S_IDS"
 
   tiers="$(grep -oE "/tier/posts\?tier=[0-9]{18}" "$S_HOME_HTML" | grep -oE "[0-9]{18}" | sort -u)"
   for tid in $tiers; do
@@ -126,7 +141,11 @@ resolve_fanid() {
 }
 
 local_file() {
-  ls "$S_OUT/$1".* 2>/dev/null | grep -q .
+  local f
+  for f in "$S_OUT/$1".* "$S_OUT/$1"_*; do
+    [ -f "$f" ] && return 0
+  done
+  return 1
 }
 
 is_unlocked() {
@@ -134,7 +153,16 @@ is_unlocked() {
   detail="$(curl -s -A "$UA" -b "$S_JAR" \
     -H "X-Requested-With: XMLHttpRequest" -H "Referer: $S_REFERER" \
     "$S_ORIGIN/post/get-details?fanid=$FANID&postid=$pid")"
-  printf '%s' "$detail" | jq -e '.post.unlocked==1 or (.post.show==1 and .post.price==0)' >/dev/null 2>&1
+  printf '%s' "$detail" | jq -e '.post.unlocked==1' >/dev/null 2>&1
+}
+
+is_publicly_served() {
+  local pid="$1" code ctype redir
+  read -r code ctype redir <<< "$(curl -s -A "$UA" -b "$S_JAR" -H "Referer: $S_REFERER" -o /dev/null -w '%{http_code} %{content_type} %{redirect_url}' "$S_ORIGIN/post/serve/$pid?resolution=high")"
+  [[ "$code" == "200" && "$ctype" == image/* ]] && return 0
+  [[ "$code" == "200" && "$ctype" == video/* ]] && return 0
+  [[ "$code" == "302" && "$redir" == *"storage.googleapis.com"* ]] && return 0
+  return 1
 }
 
 pay_status() {
@@ -157,6 +185,9 @@ unlock_post() {
     "type=post&amount=0e1"
     "type=post&amount=0&comboid=combo0"
   )
+  if [ "$NO_DOWNLOAD" -eq 1 ]; then
+    variants=("type=post&amount=0")
+  fi
   for artist_arg in "with" "without"; do
     for extra in "${variants[@]}"; do
       local args=(
@@ -190,62 +221,138 @@ unlock_post() {
   echo "failed"
 }
 
-download_post() {
-  local pid="$1" tmp="$STATE_DIR/dl.$pid" ct size ext dest magic
+create_order() {
+  local pid="$1" resp
+  resp="$(post_form "$S_ORIGIN/videoasks/new" \
+    --data-urlencode "name=Audit" \
+    --data-urlencode "email=$EMAIL" \
+    --data-urlencode "mobile=$MOBILE" \
+    --data-urlencode "artist=$S_ARTIST" \
+    --data-urlencode "type=post" \
+    --data-urlencode "entityid=$pid" \
+    --data-urlencode "amount=0" \
+    --data-urlencode "comboid=" \
+    --data-urlencode "ask=" \
+    --data-urlencode "servicetitle=audit" \
+    --data-urlencode "ctrycode=$CTRYCODE" \
+    --data-urlencode "instaname=" \
+    --data-urlencode "sdatetime=")"
+  [[ "$resp" == *"already unlocked this content"* ]] && { echo "already"; return; }
+  printf '%s' "$resp" | jq -r '.orderid // empty' 2>/dev/null
+}
+
+download_media() {
+  local pid="$1" idx="$2" total="$3" url="$4" tmp="$STATE_DIR/dl.$pid.$idx" ct size ext dest magic
   rm -f "$tmp"
   ct="$(curl -s -L -A "$UA" -b "$S_JAR" -H "Referer: $S_REFERER" \
-    -o "$tmp" -w '%{content_type}' "$S_ORIGIN/post/serve/$pid?resolution=high")"
+    -o "$tmp" -w '%{content_type}' "$url")"
   size="$(wc -c < "$tmp" | tr -d ' ')"
-  [ "$size" -gt 0 ] || { warn "[$S_KEY] $pid empty response"; rm -f "$tmp"; return 1; }
+  [ "$size" -gt 0 ] || { warn "[$S_KEY] $pid[$idx] empty response"; rm -f "$tmp"; return 1; }
   magic="$(head -c 12 "$tmp" | xxd -p 2>/dev/null)"
   case "$ct" in
     *jpeg*|*jpg*) ext=jpg ;;
     *png*)        ext=png ;;
+    *gif*)        ext=gif ;;
+    *webp*)       ext=webp ;;
     *mp4*)        ext=mp4 ;;
     *quicktime*)  ext=mov ;;
+    *webm*)       ext=webm ;;
     *)
       case "$magic" in
         ffd8ff*)      ext=jpg ;;
         89504e47*)    ext=png ;;
+        47494638*)    ext=gif ;;
+        52494646*57454250) ext=webp ;;
         *66747970*)   ext=mp4 ;;
         *)            ext=bin ;;
       esac
       ;;
   esac
-  dest="$S_OUT/$pid.$ext"
+  if [ "$total" -gt 1 ]; then
+    dest="$S_OUT/${pid}_${idx}.${ext}"
+  else
+    dest="$S_OUT/$pid.$ext"
+  fi
   mv "$tmp" "$dest"
-  [ -f "$S_OUT/manifest.tsv" ] || printf 'postid\tcontent_type\tbytes\tsha256\n' > "$S_OUT/manifest.tsv"
-  printf '%s\t%s\t%s\t%s\n' "$pid" "$ct" "$size" "$(shasum -a 256 "$dest" | awk '{print $1}')" >> "$S_OUT/manifest.tsv"
-  echo "$dest"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$pid" "$idx" "$ct" "$size" "$(shasum -a 256 "$dest" | awk '{print $1}')" >> "$S_OUT/manifest.tsv"
+  DL_NAMES="${DL_NAMES:+${DL_NAMES}, }$(basename "$dest")"
+  DL_COUNT=$((DL_COUNT + 1))
+}
+
+download_post() {
+  local pid="$1" html src_list src idx count url
+  DL_COUNT=0
+  DL_NAMES=""
+  [ -f "$S_OUT/manifest.tsv" ] || printf 'postid\tindex\tcontent_type\tbytes\tsha256\n' > "$S_OUT/manifest.tsv"
+
+  html="$(curl -s -A "$UA" -b "$S_JAR" \
+    -H "X-Requested-With: XMLHttpRequest" -H "Referer: $S_REFERER" \
+    "$S_ORIGIN/post/serve/$pid?responsetype=html")"
+  src_list="$(printf '%s' "$html" | grep -oE "src=['\"][^'\"]*(serve|storage\.googleapis)[^'\"]*['\"]" \
+    | sed -E "s/^src=['\"]//;s/['\"]$//" | sort -u)"
+  [ -n "$src_list" ] || src_list="/post/serve/$pid?resolution=high"
+  count="$(printf '%s\n' "$src_list" | wc -l | tr -d ' ')"
+
+  idx=0
+  while IFS= read -r src; do
+    [ -n "$src" ] || continue
+    case "$src" in
+      /*) url="$S_ORIGIN$src" ;;
+      *)  url="$src" ;;
+    esac
+    download_media "$pid" "$idx" "$count" "$url" || true
+    idx=$((idx + 1))
+  done <<< "$src_list"
+
+  [ "$DL_COUNT" -gt 0 ]
 }
 
 crawl_site() {
-  local pid price kind verdict file
+  local pid price kind verdict file oid
   S_REFERER="$S_HOME"
   mkdir -p "$S_OUT"
   : > "$S_RUN"
   resolve_fanid
 
-  local skipped=0 claimed=0 protected=0 failed=0
+  local skipped=0 claimed=0 protected=0 failed=0 accessible=0
+  [ "$NO_DOWNLOAD" -eq 1 ] || mkdir -p "$S_OUT"
   while IFS=$'\t' read -r pid price kind; do
     [ -n "$pid" ] || continue
-    if local_file "$pid" || is_unlocked "$pid"; then
+    if [ "$NO_DOWNLOAD" -eq 0 ] && local_file "$pid"; then
       skipped=$((skipped + 1))
       printf '%s\tskipped\t%s\n' "$pid" "$(ls "$S_OUT/$pid".* 2>/dev/null | head -1)" >> "$S_RUN"
       continue
     fi
-    verdict="$(unlock_post "$pid")"
+    verdict="protected"
+    if is_unlocked "$pid"; then
+      verdict="unlocked"
+    elif [ "$NO_DOWNLOAD" -eq 1 ] && grep -qF "$pid	accessible	" "$S_RUN"; then
+      verdict="already_accessible"
+    else
+      oid="$(create_order "$pid")"
+      if [ -n "$oid" ]; then
+        case "$(pay_status "$oid")" in
+          paid) verdict="unlocked" ;;
+          stripe) verdict="protected" ;;
+          *) verdict="failed" ;;
+        esac
+      fi
+      if [[ "$verdict" == "protected" || "$verdict" == "failed" ]] && is_publicly_served "$pid"; then
+        verdict="public"
+      fi
+    fi
     case "$verdict" in
-      already)
-        skipped=$((skipped + 1))
-        printf '%s\tskipped\talready\n' "$pid" >> "$S_RUN"
-        ;;
-      unlocked)
-        file="$(download_post "$pid")"
-        if [ -n "$file" ]; then
-          claimed=$((claimed + 1))
-          printf '%s\tclaimed\t%s\n' "$pid" "$file" >> "$S_RUN"
-          log "[$S_KEY] NEW $pid -> $file"
+      already|unlocked|public|already_accessible)
+        if [ "$NO_DOWNLOAD" -eq 1 ]; then
+          accessible=$((accessible + 1))
+          printf '%s\taccessible\t%s\n' "$pid" "$verdict" >> "$S_RUN"
+          log "[$S_KEY] ACCESSIBLE $pid"
+          continue
+        fi
+        if download_post "$pid"; then
+          claimed=$((claimed + DL_COUNT))
+          printf '%s\tclaimed\t%s\n' "$pid" "$DL_NAMES" >> "$S_RUN"
+          log "[$S_KEY] NEW $pid ($DL_COUNT file(s)) -> $DL_NAMES"
         else
           failed=$((failed + 1))
           printf '%s\tfailed\tdownload\n' "$pid" >> "$S_RUN"
@@ -261,7 +368,7 @@ crawl_site() {
         ;;
     esac
   done < "$S_IDS"
-  log "[$S_KEY] discovered=$(wc -l < "$S_IDS" | tr -d ' ') skipped=$skipped NEW=$claimed protected=$protected failed=$failed"
+  log "[$S_KEY] discovered=$(wc -l < "$S_IDS" | tr -d ' ') skipped=$skipped $([ "$NO_DOWNLOAD" -eq 1 ] && echo "accessible=$accessible" || echo "NEW=$claimed") protected=$protected failed=$failed"
 }
 
 crawl_all() {
@@ -279,28 +386,38 @@ crawl_all() {
 print_summary() {
   echo
   echo "==================== SUMMARY ===================="
-  local line key new_count
-  local total_new=0
+  local line key new_count acc_count
+  local total_new=0 total_acc=0
   for line in "${SITES[@]}"; do
     key="${line%%|*}"
     [ -z "$SITE_FILTER" ] || [ "$SITE_FILTER" = "$key" ] || continue
     parse_site "$line"
     [ -f "$S_RUN" ] || continue
-    new_count="$(grep -c $'\tclaimed\t' "$S_RUN")"
+    new_count="$(awk -F'\t' '$2=="claimed"{n+=split($3,a,", ")} END{print n+0}' "$S_RUN")"
+    acc_count="$(grep -c $'\taccessible\t' "$S_RUN")"
     total_new=$((total_new + new_count))
-    printf '%-12s discovered=%-4s skipped=%-4s NEW=%-4s protected=%-4s failed=%-4s\n' \
+    total_acc=$((total_acc + acc_count))
+    printf '%-12s discovered=%-4s skipped=%-4s %s=%-4s protected=%-4s failed=%-4s\n' \
       "$key" \
       "$(wc -l < "$S_IDS" | tr -d ' ')" \
       "$(grep -c $'\tskipped\t' "$S_RUN")" \
-      "$new_count" \
+      "$([ "$NO_DOWNLOAD" -eq 1 ] && echo accessible || echo NEW)" \
+      "$([ "$NO_DOWNLOAD" -eq 1 ] && echo "$acc_count" || echo "$new_count")" \
       "$(grep -c $'\tprotected\t' "$S_RUN")" \
       "$(grep -c $'\tfailed\t' "$S_RUN")"
-    if [ "$new_count" -gt 0 ]; then
+    if [ "$NO_DOWNLOAD" -eq 1 ] && [ "$acc_count" -gt 0 ]; then
+      echo "  Accessible posts ($key):"
+      grep $'\taccessible\t' "$S_RUN" | awk -F'\t' '{print "    " $1}'
+    elif [ "$new_count" -gt 0 ]; then
       echo "  Newly claimed files ($key):"
       grep $'\tclaimed\t' "$S_RUN" | awk -F'\t' '{print "    " $1 " -> " $3}'
     fi
   done
-  echo "TOTAL NEW FILES CLAIMED: $total_new"
+  if [ "$NO_DOWNLOAD" -eq 1 ]; then
+    echo "TOTAL ACCESSIBLE POSTS: $total_acc"
+  else
+    echo "TOTAL NEW FILES CLAIMED: $total_new"
+  fi
   echo "================================================="
 }
 
@@ -341,17 +458,21 @@ Usage: audit_unlock.sh [run|trigger|verify <OTP>|crawl|discover] [--site <key>]
   crawl             Crawl/unlock/download using existing verified sessions
   discover          List post IDs per site without unlocking
 
-  --site <key>      Skip the menu and use one of: subhashree | mk | rashmi
+  --site <key>      Skip the menu and use one profile key (see menu for the full list)
+  --no-download     Unlock/check only; do not download media files
+
+Downloads go to the folder containing this script: <script dir>/<subhashree|mk|rashmi>/
 
 Environment overrides:
   SYKE_AUDIT_DIR    state dir (default /tmp/syke_audit)
-  SYKE_OUT_DIR      download dir (default /tmp/syke_audit/downloads)
+  SYKE_OUT_DIR      parent download dir (default: script folder)
 EOF
 }
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --site) SITE_FILTER="$2"; shift 2 ;;
+    --no-download) NO_DOWNLOAD=1; shift ;;
     run|trigger|verify|crawl|discover) MODE="$1"; shift ;;
     -h|--help) usage; exit 0 ;;
     *) MODE="$1"; shift ;;
@@ -414,8 +535,12 @@ case "$MODE" in
         read -r choice
         case "$choice" in
           q|Q|"") exit 0 ;;
-          1|2|3)
-            run_one_site "${SITES[$((choice - 1))]}"
+          [0-9]*)
+            if [ "$choice" -ge 1 ] && [ "$choice" -le "${#SITES[@]}" ] 2>/dev/null; then
+              run_one_site "${SITES[$((choice - 1))]}"
+            else
+              warn "invalid selection"
+            fi
             ;;
           *) warn "invalid selection" ;;
         esac
