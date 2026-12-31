@@ -154,3 +154,54 @@ test("Forced capture returns the opponent and awards one extra turn", () => {
   assert.equal(g.stats[0].captures, 1);
   assert.equal(forcedMove(g), null);
 });
+test("Teams protect allies and require both players to finish", () => {
+  const g = start(4, 1, { teams: true });
+  g.p[0][0] = 1;
+  g.p[2][0] = 28;
+  g.die = 1;
+  act(g, 0);
+  assert.equal(g.p[2][0], 28);
+  for (const i of [0, 2]) {
+    g.turn = i;
+    g.p[i][0] = finish(4) - 1;
+    g.die = 1;
+    act(g, 0);
+    assert.equal(g.winner, i === 0 ? null : 2);
+  }
+});
+test("Disabling safe stars and bonus turns allows capture then passes play", () => {
+  const g = start(2, 1, { safe: false, bonus: false });
+  g.p[0][0] = 7;
+  g.p[1][0] = 34;
+  g.die = 1;
+  act(g, 0);
+  assert.equal(g.p[1][0], -1);
+  assert.equal(g.turn, 1);
+  assert.equal(g.revenge[1], 0);
+});
+test("A full replay restores the same match", () => {
+  const g = start(4, 1, { teams: true, difficulty: "hard" });
+  for (let i = 0; i < 3000 && g.winner === null; i++) act(g, cpu(g));
+  assert.notEqual(g.winner, null);
+  const replay = start(4, 1, g.rules);
+  for (const [roll, k] of g.log) {
+    act(replay, undefined, () => roll);
+    if (k !== undefined) act(replay, k);
+  }
+  assert.deepEqual(replay.p, g.p);
+  assert.deepEqual(replay.stats, g.stats);
+  assert.equal(replay.winner, g.winner);
+});
+test("A capture requirement sends pawns around again until they qualify", () => {
+  const g = start(2, 1, { capture: true });
+  g.p[0][0] = 50;
+  g.die = 2;
+  act(g, 0);
+  assert.equal(g.p[0][0], 1);
+  g.turn = 0;
+  g.p[0][0] = 50;
+  g.die = 2;
+  g.stats[0].captures = 1;
+  act(g, 0);
+  assert.equal(g.p[0][0], 52);
+});

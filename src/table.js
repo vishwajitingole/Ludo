@@ -26,7 +26,7 @@ function starPoints(r) {
 
 // The same layout drives the solid board, screen-space avatar anchors, move
 // coordinates, and the canvas fallback on phones without a WebGL context.
-export function layout(n, solid, safeStars=true) {
+export function layout(n, solid, safeStars = true) {
   const extended = n > 4,
     N = Math.max(n, 4),
     size = extended ? 20.4 : 15.95;

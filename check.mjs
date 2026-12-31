@@ -87,7 +87,10 @@ try {
   guest.on("pageerror", (error) => inviteErrors.push(error));
   await guest.goto(url + "?room=123456");
   assert.deepEqual(inviteErrors, []);
-  assert.equal(await guest.getByPlaceholder("6-digit code").inputValue(), "123456");
+  assert.equal(
+    await guest.getByPlaceholder("6-digit code").inputValue(),
+    "123456",
+  );
   assert.ok(await guest.getByRole("button", { name: "Join room" }).isVisible());
   await guest.close();
   await a.goto(url);
@@ -365,7 +368,7 @@ try {
   await a.getByText(/Turn passed/).waitFor();
   await a.waitForFunction(() => window.clips.length === 1);
   await a.reload();
-  await a.locator(".resume").click();
+  await a.getByRole("button", { name: /Resume local game/ }).click();
   await a.getByText("Taylor", { exact: true }).waitFor();
   assert.equal(await a.evaluate(() => window.clips.length), 0);
   const room = await a.evaluate(() =>
@@ -389,7 +392,7 @@ try {
       { ...room, g, goal },
     );
     await a.reload();
-    await a.locator(".resume").click();
+    await a.getByRole("button", { name: /Resume local game/ }).click();
     await a.waitForTimeout(700);
   }
   async function move(num) {

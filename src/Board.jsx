@@ -36,7 +36,7 @@ export default function Board({
       });
     }
     el.dataset.rendering = renderer ? "3d" : "2d";
-    const table = layout(g.n, !!renderer,g.rules?.safe);
+    const table = layout(g.n, !!renderer, g.rules?.safe);
     const { size, canvas, track, lanes, bases, anchors } = table;
     const scene = new T.Scene(),
       group = new T.Group();
@@ -279,7 +279,7 @@ export default function Board({
 
       renderer?.dispose();
     };
-  }, [g.n,g.rules?.safe]);
+  }, [g.n, g.rules?.safe]);
   return (
     <>
       <canvas ref={ref} aria-label="Ludo board" />
@@ -297,7 +297,7 @@ export default function Board({
             ref={(node) => {
               badges.current[i] = node;
             }}
-            id={"seat" + i}
+            id={room?.replay ? undefined : "seat" + i}
             style={{ "--color": colors[s] }}
             role={status ? "group" : "img"}
             aria-label={
@@ -313,7 +313,13 @@ export default function Board({
               (g.n > 4 ? " compact" : "")
             }
           >
-            <span>{p?.photo?<img className="portrait" src={p.photo} alt={name}/>:faces[face] || "+"}</span>
+            <span>
+              {p?.photo ? (
+                <img className="portrait" src={p.photo} alt={name} />
+              ) : (
+                faces[face] || "+"
+              )}
+            </span>
             {status && (
               <VoiceButton room={room} connection={connection} i={i} />
             )}

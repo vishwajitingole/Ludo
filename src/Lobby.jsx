@@ -37,7 +37,7 @@ export function readOnlineSave() {
 export function Lobby({ config, setConfig, join, enter, busy }) {
   const { n, mode, goal, code } = config;
   const change = (opts) => setConfig({ ...config, ...opts });
-  const [recovery,setRecovery]=useState("");
+  const [recovery, setRecovery] = useState("");
   const [saved] = useState(readSave);
   const [onlineSaved] = useState(readOnlineSave);
   const [names, setNames] = useState([
@@ -57,7 +57,17 @@ export function Lobby({ config, setConfig, join, enter, busy }) {
     localStorage.nickname = name;
     localStorage.ludoFace = avatar;
     if (joining || mode === "create") {
-      join({ type: joining&&recovery.trim()?"resume":mode,recovery:joining?recovery.trim():"", name, face: avatar, n, goal, code,rules:config.rules,photo:localStorage.ludoPhoto });
+      join({
+        type: joining && recovery.trim() ? "resume" : mode,
+        recovery: joining ? recovery.trim() : "",
+        name,
+        face: avatar,
+        n,
+        goal,
+        code,
+        rules: config.rules,
+        photo: localStorage.ludoPhoto,
+      });
       return;
     }
     const players = Array.from({ length: n }, (_, i) => ({
@@ -67,11 +77,19 @@ export function Lobby({ config, setConfig, join, enter, busy }) {
           : shared
             ? names[i].trim() || "Player " + (i + 1)
             : ["", "Mochi", "Leo", "Pip", "Milo", "Kiki"][i],
-      photo:i===0?localStorage.ludoPhoto:null,
+      photo: i === 0 ? localStorage.ludoPhoto : null,
       face: (avatar + i) % faces.length,
       bot: !shared && i !== 0,
     }));
-    enter({ players, i: 0, n, goal, shared, scores:Array(n).fill(0),g: start(n, goal,config.rules) });
+    enter({
+      players,
+      i: 0,
+      n,
+      goal,
+      shared,
+      scores: Array(n).fill(0),
+      g: start(n, goal, config.rules),
+    });
   }
   function player(i) {
     const number = "Player " + (i + 1);
@@ -85,9 +103,20 @@ export function Lobby({ config, setConfig, join, enter, busy }) {
           <button
             type="button"
             title="Change avatar"
-            onClick={() => change({ avatar: (avatar + 1) % faces.length })}
+            onClick={() => {
+              localStorage.removeItem("ludoPhoto");
+              change({ avatar: (avatar + 1) % faces.length });
+            }}
           >
-            {localStorage.ludoPhoto?<img className="portrait" src={localStorage.ludoPhoto} alt="Avatar"/>:faces[avatar]}
+            {localStorage.ludoPhoto ? (
+              <img
+                className="portrait"
+                src={localStorage.ludoPhoto}
+                alt="Avatar"
+              />
+            ) : (
+              faces[avatar]
+            )}
             <RefreshCw />
           </button>
         ) : (
@@ -148,10 +177,23 @@ export function Lobby({ config, setConfig, join, enter, busy }) {
                 change({ code: e.target.value.replace(/\D/g, "").slice(0, 6) })
               }
             />
- <details className="recover"><summary>Recover a seat or watch</summary>
- <input type="password" aria-label="Private recovery code" placeholder="Private recovery code" value={recovery} onChange={e=>setRecovery(e.target.value)}/>
- <button type="button" disabled={code.length!==6} onClick={()=>join({type:"watch",code})}>Watch as spectator</button>
- </details>
+            <details className="recover">
+              <summary>Recover a seat or watch</summary>
+              <input
+                type="password"
+                aria-label="Private recovery code"
+                placeholder="Private recovery code"
+                value={recovery}
+                onChange={(e) => setRecovery(e.target.value)}
+              />
+              <button
+                type="button"
+                disabled={code.length !== 6}
+                onClick={() => join({ type: "watch", code })}
+              >
+                Watch as spectator
+              </button>
+            </details>
           </>
         ) : (
           <>
@@ -173,7 +215,16 @@ export function Lobby({ config, setConfig, join, enter, busy }) {
                 {Array.from({ length: n }, (_, i) => player(i))}
               </div>
             )}
-            <label>Game mode <button type="button" className="rules-link" onClick={()=>config.openRules()}>Custom rules ⚙</button></label>
+            <label>
+              Game mode{" "}
+              <button
+                type="button"
+                className="rules-link"
+                onClick={() => config.openRules()}
+              >
+                Custom rules ⚙
+              </button>
+            </label>
             <div className="format">
               {[
                 [4, Flag, "Classic"],
@@ -222,7 +273,7 @@ export function Lobby({ config, setConfig, join, enter, busy }) {
             disabled={busy}
             type="button"
             onClick={() => {
-              localStorage.nickname = (names[0].trim() || "Player 1");
+              localStorage.nickname = names[0].trim() || "Player 1";
               localStorage.ludoFace = avatar;
               join({
                 type: "resume",

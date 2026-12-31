@@ -12,16 +12,28 @@ export const square = (g, i, d) => (seat(i, g.n) * 13 + d) % length(g.n);
 // Exit the shared track at L - 2, then traverse five colored cells and home.
 export const finish = (n) => length(n) + 4;
 export const home = (g, i) => g.p[i].filter((d) => d === finish(g.n)).length;
-export const throws = {tomato:"🍅",egg:"🥚",slipper:"🩴",flowers:"💐",heart:"💖",water:"🎈"};
+export const throws = {
+  tomato: "🍅",
+  egg: "🥚",
+  slipper: "🩴",
+  flowers: "💐",
+  heart: "💖",
+  water: "🎈",
+};
 export function settings(n, input) {
- const r=input||{};
- return {
- teams:[4,6].includes(n)&&r.teams===true,
- seconds:[10,20,30,60].includes(r.seconds)?r.seconds:30,
- safe:r.safe!==false, bonus:r.bonus!==false, capture:r.capture===true,
- difficulty:["easy","hard"].includes(r.difficulty)?r.difficulty:"medium",
- tournament:r.tournament===true
- };
+  const r = input || {};
+  return {
+    teams: [4, 6].includes(n) && r.teams === true,
+    timed: r.timed === true,
+    seconds: [10, 20, 30, 60].includes(r.seconds) ? r.seconds : 30,
+    safe: r.safe !== false,
+    bonus: r.bonus !== false,
+    capture: r.capture === true,
+    difficulty: ["easy", "hard"].includes(r.difficulty)
+      ? r.difficulty
+      : "medium",
+    tournament: r.tournament === true,
+  };
 }
 export const reactions = [
   "👋",
@@ -33,11 +45,16 @@ export const reactions = [
   "Good luck!",
   "Nice move!",
   "Oops!",
-  "Good game!", "Jaldi kar!", "Bad luck!", "Bach gaya!",
+  "Good game!",
+  "Jaldi kar!",
+  "Bad luck!",
+  "Bach gaya!",
 ];
 export const start = (n, goal = 4, rules) => ({
-  id: Date.now().toString(36)+"-"+Math.random().toString(36).slice(2),
-  rules: settings(n,rules), log:[], revenge:[],
+  id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2),
+  rules: settings(n, rules),
+  log: [],
+  revenge: [],
   n,
   goal: goal === 1 ? 1 : 4,
   p: Array.from({ length: n }, () => Array(4).fill(-1)),
@@ -52,10 +69,19 @@ export const start = (n, goal = 4, rules) => ({
   sixes: 0,
   event: "",
 });
+// Without a capture, keep circling the shared track instead of trapping all four pawns.
+function needsCapture(g, i) {
+  return g.rules?.capture && !g.stats[i].captures;
+}
 export function moves(g) {
   return g.p[g.turn]
     .map((d, i) =>
-      g.die && (d < 0 ? g.die === 6 : d + g.die <= finish(g.n) && (!g.rules?.capture || g.stats[g.turn].captures || d+g.die < length(g.n)-1)) ? i : -1,
+      g.die &&
+      (d < 0
+        ? g.die === 6
+        : d + g.die <= finish(g.n) || needsCapture(g, g.turn))
+        ? i
+        : -1,
     )
     .filter((i) => i >= 0);
 }
@@ -99,7 +125,7 @@ export function act(g, k, random = () => 1 + Math.floor(Math.random() * 6)) {
     if (k !== undefined) return false;
     g.event = "";
     g.die = g.roll = random();
-    (g.log??=[]).push([g.die]);
+    (g.log ??= []).push([g.die]);
     g.count++;
     stats.rolls++;
     if (g.die === 6) stats.sixes++;
@@ -110,7 +136,12 @@ export function act(g, k, random = () => 1 + Math.floor(Math.random() * 6)) {
     if (!moves(g).includes(k)) return false;
     g.event = "";
     const from = g.p[i][k],
-      d = from < 0 ? 0 : from + g.die;
+      d =
+        from < 0
+          ? 0
+          : needsCapture(g, i)
+            ? (from + g.die) % (L - 1)
+            : from + g.die;
     g.log?.at(-1)?.push(k);
     g.p[i][k] = d;
     detail = from < 0 ? "Left base" : "Moved " + g.die;
@@ -118,18 +149,26 @@ export function act(g, k, random = () => 1 + Math.floor(Math.random() * 6)) {
     if (d === finish(g.n)) {
       g.event = "Home!";
       if (home(g, i) >= g.goal) {
- if(!g.rules?.teams || g.p.every((_,j)=> j%2!==i%2 || home(g,j)>=g.goal)) g.winner=i;
- else bonus=false;
- }
+        if (
+          !g.rules?.teams ||
+          g.p.every((_, j) => j % 2 !== i % 2 || home(g, j) >= g.goal)
+        )
+          g.winner = i;
+        else bonus = false;
+      }
     }
-    if (d < L - 1 && d%13!==0 && (g.rules?.safe===false || d%13!==8)) {
+    if (
+      d < L - 1 &&
+      d % 13 !== 0 &&
+      (g.rules?.safe === false || d % 13 !== 8)
+    ) {
       g.p.forEach((row, j) => {
-        if (j === i || (g.rules?.teams && j%2===i%2)) return;
+        if (j === i || (g.rules?.teams && j % 2 === i % 2)) return;
         row.forEach((b, h) => {
           if (b >= 0 && b < L - 1 && square(g, i, d) === square(g, j, b)) {
             row[h] = -1;
             stats.captures++;
- (g.revenge??=[])[j]=i;
+            (g.revenge ??= [])[j] = i;
             bonus = true;
             g.event = "Captured!";
           }
@@ -139,15 +178,20 @@ export function act(g, k, random = () => 1 + Math.floor(Math.random() * 6)) {
   }
   g.history.unshift({ player: i, roll: g.roll, detail: g.event || detail });
   if (g.history.length > 6) g.history.pop();
-  if ((!bonus || g.rules?.bonus===false) && g.winner===null) {
-    do { g.turn = (g.turn + 1) % g.n; } while(g.rules?.teams && home(g,g.turn)>=g.goal);
+  if ((!bonus || g.rules?.bonus === false) && g.winner === null) {
+    do {
+      g.turn = (g.turn + 1) % g.n;
+    } while (g.rules?.teams && home(g, g.turn) >= g.goal);
     g.sixes = 0;
   }
   g.die = 0;
   return true;
 }
 export function cpu(g) {
-  if(g.rules?.difficulty==="easy"){const options=moves(g); return options[Math.floor(Math.random()*options.length)]}
+  if (g.rules?.difficulty === "easy") {
+    const options = moves(g);
+    return options[Math.floor(Math.random() * options.length)];
+  }
   let best = -Infinity,
     choice;
   for (let k of moves(g)) {
@@ -164,14 +208,30 @@ export function cpu(g) {
               ? 90
               : g.p[g.turn][k]) +
       Math.random() * 10;
-    if(g.rules?.difficulty==="hard"){
- const d=next.p[g.turn][k];
- if(d%13===0 || (d%13===8 && g.rules.safe) || d>=length(g.n)-1) score+=45;
- else next.p.forEach((row,j)=>{
- if(j===g.turn || (g.rules.teams&&j%2===g.turn%2))return;
- if(row.some(b=>b>=0&&b<length(g.n)-1&&((square(g,g.turn,d)-square(g,j,b)+length(g.n))%length(g.n))<=6))score-=35;
- });
- }
+    if (g.rules?.difficulty === "hard") {
+      const d = next.p[g.turn][k];
+      if (
+        d % 13 === 0 ||
+        (d % 13 === 8 && g.rules.safe) ||
+        d >= length(g.n) - 1
+      )
+        score += 45;
+      else
+        next.p.forEach((row, j) => {
+          if (j === g.turn || (g.rules.teams && j % 2 === g.turn % 2)) return;
+          if (
+            row.some(
+              (b) =>
+                b >= 0 &&
+                b < length(g.n) - 1 &&
+                (square(g, g.turn, d) - square(g, j, b) + length(g.n)) %
+                  length(g.n) <=
+                  6,
+            )
+          )
+            score -= 35;
+        });
+    }
     if (score > best) {
       best = score;
       choice = k;

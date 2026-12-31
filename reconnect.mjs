@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import express from "express";
 import { chromium } from "playwright-core";
-import server, { app } from "./backend/hub.js";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+process.env.LUDO_DATA = mkdtempSync(join(tmpdir(), "ludo-reconnect-"));
+const { default: server, app } = await import("./backend/hub.js");
 
 const browser = await chromium.launch({ channel: "chrome" });
 try {
@@ -17,6 +21,15 @@ try {
     ctx.on("weberror", (e) => errors.push(e.error()));
   }
   const click = (page, text) => page.getByText(text, { exact: true }).click();
+  await host.addInitScript(() => {
+    window.hits = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (at, ...rest) {
+      if (Math.abs(this.buffer.duration - 1) < 0.02)
+        window.hits.push(at - this.context.currentTime);
+      return start.call(this, at, ...rest);
+    };
+  });
   await host.goto(url);
   await click(host, "Online");
   await click(host, "Create room");
@@ -29,6 +42,32 @@ try {
   await guest.locator(".tools").waitFor();
   await click(host, "Start game");
   await guest.locator(".roll").waitFor();
+  await host.getByTitle("Game settings").click();
+  await host.locator(".qr").waitFor();
+  await host.getByPlaceholder("Message everyone").fill("Hello room");
+  await click(host, "Send");
+  await guest.getByText(/Hello room/).waitFor();
+  await host.getByTitle("Close").click();
+  for (const [index, item] of [
+    "egg",
+    "slipper",
+    "flowers",
+    "heart",
+    "Water balloon",
+  ].entries()) {
+    await host.locator(".extra-actions button").first().click();
+    await host.locator(".throw-grid button").filter({ hasText: item }).click();
+    await host.waitForTimeout(800);
+    await host.locator(".tomato").first().click();
+    await host.waitForFunction((n) => window.hits.length >= n, index + 1);
+    await guest.locator(".fx").first().waitFor();
+  }
+  assert(
+    await host.evaluate(() =>
+      window.hits.every((delay) => Math.abs(delay - 0.54) < 0.06),
+    ),
+  );
+  console.log("QR, chat and five new impact sounds verified.");
   const seat = host.locator(".player").nth(1);
   const bot = seat.locator(".bot-icon");
   const name = await seat.locator("strong").innerText();
