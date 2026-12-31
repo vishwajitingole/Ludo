@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 284">
+  <defs>
+    <linearGradient id="wave" x2="0" y2="1">
+      <stop stop-color="#edffff"/><stop offset=".26" stop-color="#4bf5ff"/><stop offset=".68" stop-color="#0baaf9"/><stop offset="1" stop-color="#1454cf"/>
+    </linearGradient>
+    <path id="drop" d="M0 20C-3 14 -15 2 -15 -6A15 15 0 0 1 15 -6C15 2 3 14 0 20Z" fill="url(#wave)" stroke="#0755ac" stroke-width="3"/>
+    <g id="bubble">
+      <circle r="12" fill="#5ce4ff" stroke="#0071c2" stroke-width="3"/>
+      <ellipse rx="5" ry="3" cx="-3" cy="-4" fill="#fff" transform="rotate(-25)"/>
+    </g>
+  </defs>
+  <path d="M41 172Q45 137 14 103C-2 77 26 68 45 90Q99 154 65 66C43 12 87 9 99 51Q117 123 134 87C142 69 111 28 142 20C175 12 156 90 184 78C209 68 202 20 228 40C243 57 199 93 226 98Q250 101 268 53C290 -6 328 32 301 65Q241 139 311 89C351 60 369 111 330 126Q306 137 319 154C351 194 312 214 285 202Q263 192 266 228C269 266 233 255 237 223Q242 196 213 213Q168 239 136 213Q111 196 112 241C112 278 82 280 84 241Q87 195 57 209C18 227 -1 187 41 172Z" stroke="#044caa" stroke-width="5" fill="url(#wave)"/>
+  <path d="M30 101Q64 142 78 128M78 40Q94 60 91 86M141 34L143 51M284 46L274 65M301 119L332 99M112 185Q145 203 170 190T239 188" fill="none" stroke="#e8ffff" stroke-width="7" stroke-linecap="round"/>
+  <use href="#drop" transform="translate(29 45) rotate(-35) scale(.78)"/>
+  <use href="#drop" transform="translate(187 27) rotate(12) scale(.66)"/>
+  <use href="#drop" transform="translate(330 55) rotate(41) scale(.82)"/>
+  <use href="#bubble" transform="translate(47 232) scale(1.3)"/>
+  <use href="#bubble" transform="translate(68 258) scale(.6)"/>
+  <use href="#bubble" transform="translate(307 239)"/>
+  <use href="#bubble" transform="translate(334 219) scale(.6)"/>
+  <use href="#bubble" transform="translate(182 244) scale(.8)"/>
+</svg>

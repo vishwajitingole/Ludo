@@ -1,6 +1,7 @@
 import React from "react";
 import { colors, throws, ROLL_MS } from "./game";
 import { playSound } from "./sounds";
+import "./impacts/impacts.css";
 export function Dice({ value = 5 }) {
   return (
     <span className="dice">
@@ -37,21 +38,34 @@ export function RollDie({ value, rolling }) {
     </span>
   );
 }
+const impacts = {
+  tomato: { caption: "SPLAT!", reaction: "😂", fragment: "●" },
+  egg: { caption: "CRACK!", reaction: "😳", fragment: "🥚" },
+  slipper: { caption: "WHACK!", reaction: "😵", fragment: "💥" },
+  flowers: { caption: "BLOOM!", reaction: "🥰", fragment: "🌸" },
+  heart: { caption: "MWAH!", reaction: "😘", fragment: "💕" },
+  water: { caption: "SPLASH!", reaction: "🥶", fragment: "💦" },
+};
+
 export function clearThrows() {
-  document.querySelectorAll(".tomato-throw").forEach((el) => el.remove());
+  document.querySelectorAll(".throw-layer").forEach((el) => el.remove());
 }
-function redScreen(layer) {
-  // Simultaneous hits share one half-second wash, never stacked flashes.
-  if (document.querySelector(".tomato-screen")) return;
+
+function showImpact(layer, item) {
+  // One short wash at a time, even when several seats hit the same player.
+  if (document.querySelector(".throw-screen")) return;
   const screen = document.createElement("div");
-  screen.className = "tomato-screen";
+  screen.className = "throw-screen " + item + "-screen";
   const stamp = document.createElement("strong");
-  stamp.textContent = "SPLAT!";
+  stamp.textContent = impacts[item].caption;
   screen.append(stamp);
   layer.append(screen);
   setTimeout(() => screen.remove(), 500);
 }
+
 export function splat(from, to, hitMe, item = "tomato") {
+  if (!Object.hasOwn(impacts, item)) item = "tomato";
+  const { reaction, fragment } = impacts[item];
   let rect = (i) => {
       const badge = document
         .getElementById("seat" + i)
@@ -68,7 +82,7 @@ export function splat(from, to, hitMe, item = "tomato") {
     b = rect(to);
   if (!a || !b) return;
   const layer = document.createElement("div");
-  layer.className = "tomato-throw";
+  layer.className = "throw-layer " + item + "-throw";
   layer.setAttribute("aria-hidden", "true");
   document.body.append(layer);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -81,7 +95,7 @@ export function splat(from, to, hitMe, item = "tomato") {
     el.style.left = x + "px";
     el.style.top = y + "px";
     if (size) {
-      el.classList.add("tomato-stamp");
+      el.classList.add("throw-stamp", item + "-stamp");
       el.style.width = size + "px";
     }
     layer.append(el);
@@ -113,46 +127,7 @@ export function splat(from, to, hitMe, item = "tomato") {
   setTimeout(() => {
     if (!layer.isConnected) return;
     setTimeout(() => layer.remove(), 1250);
-    if (item !== "tomato") {
-      const particle = {
-        egg: "🍳",
-        slipper: "💥",
-        heart: "💕",
-        flowers: "🌸",
-        water: "💦",
-      }[item];
-      fx(
-        particle,
-        b.x,
-        b.y,
-        [{ transform: "scale(1.6)" }, { transform: "scale(2.4)", opacity: 0 }],
-        900,
-      );
-      if (!reduced)
-        for (let i = 0; i < 9; i++) {
-          const a = (2 * Math.PI * i) / 9;
-          fx(
-            particle,
-            b.x,
-            b.y,
-            [
-              { transform: "scale(.5)" },
-              {
-                transform:
-                  "translate(" +
-                  Math.cos(a) * 85 +
-                  "px," +
-                  Math.sin(a) * 85 +
-                  "px) scale(.35)",
-                opacity: 0,
-              },
-            ],
-            700,
-          );
-        }
-      return;
-    }
-    if (hitMe) redScreen(layer);
+    if (hitMe) showImpact(layer, item);
     // Stamp the target's face on every board, even when game sound is muted.
     fx(
       "",
@@ -172,7 +147,7 @@ export function splat(from, to, hitMe, item = "tomato") {
     if (reduced) return;
     const x = b.x + (b.x > innerWidth / 2 ? -1 : 1) * b.size * 0.56;
     fx(
-      "😂",
+      reaction,
       x,
       b.y,
       [
@@ -190,25 +165,32 @@ export function splat(from, to, hitMe, item = "tomato") {
       ],
       1200,
     );
-    for (let i = 0; i < 14; i++)
+    const count = item === "tomato" ? 14 : 9;
+    const floats = item === "heart" || item === "flowers";
+    for (let i = 0; i < count; i++) {
+      const angle = (2 * Math.PI * i) / count;
+      const radius = i % 2 ? 60 : 82;
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius;
+      const drift = floats ? -60 : 42;
       fx(
-        "●",
+        fragment,
         b.x,
         b.y,
         [
-          {},
+          { transform: "scale(.4)" },
           {
-            transform:
-              "translate(" +
-              Math.cos(i * 3) * 62 +
-              "px," +
-              Math.sin(i * 3) * 56 +
-              "px) scale(.2)",
+            transform: `translate(${x}px,${y}px) rotate(${x}deg) scale(.74)`,
+            offset: 0.45,
+          },
+          {
+            transform: `translate(${x * 1.16}px,${y + drift}px) rotate(${2 * x}deg) scale(.26)`,
             opacity: 0,
           },
         ],
-        540,
+        floats ? 900 : 600,
       );
+    }
   }, impactMs);
 }
 export function Celebration() {

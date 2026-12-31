@@ -24,6 +24,18 @@ const files = {
   tomato,
   joined,
 };
+// The five one-second impact mixes have matched short-term energy.
+// Leave headroom for simultaneous throws, voice and dice.
+const levels = {
+  egg: 0.7,
+  slipper: 0.66,
+  flowers: 0.68,
+  heart: 0.71,
+  water: 0.66,
+  tomato: 0.5,
+  joined: 0.5,
+  victory: 0.45,
+};
 const buffers = new Map();
 const playing = new Set();
 let enabled = true,
@@ -64,7 +76,7 @@ export async function playSound(key, delayMs = 0) {
   if (!enabled) return;
   const context = unlock();
   const at = context.currentTime + delayMs / 1000;
-  // Tomatoes and join tunes overlap turns instead of replacing them.
+  // Throws and join tunes overlap turns instead of replacing them.
   const isTurn = ["dice", "capture", "home", "victory"].includes(key);
   if (isTurn) {
     turnSound?.stop();
@@ -78,7 +90,7 @@ export async function playSound(key, delayMs = 0) {
   const src = context.createBufferSource();
   src.buffer = clip;
   const gain = context.createGain();
-  gain.gain.value = key === "victory" ? 0.45 : !isTurn ? 0.5 : 0.65;
+  gain.gain.value = levels[key] ?? 0.65;
   src.connect(gain).connect(context.destination);
   src.onended = () => {
     playing.delete(src);
