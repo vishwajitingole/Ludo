@@ -13,6 +13,7 @@ import {
 import { seat, colors, start } from "./game";
 export const faces = ["🦊", "🐼", "🐯", "🐸", "🐵", "🐨", "🦁", "🐰"];
 export const saveKey = "ludo.local.v1";
+export const onlineSaveKey = "ludo.online.v1";
 export function readSave() {
   try {
     const r = JSON.parse(localStorage.getItem(saveKey));
@@ -26,10 +27,18 @@ export function readSave() {
   } catch {}
   return null;
 }
+export function readOnlineSave() {
+  try {
+    const r = JSON.parse(localStorage.getItem(onlineSaveKey));
+    if (r?.code && typeof r.code === "string") return r;
+  } catch {}
+  return null;
+}
 export function Lobby({ config, setConfig, join, enter, busy }) {
   const { n, mode, goal, code } = config;
   const change = (opts) => setConfig({ ...config, ...opts });
   const [saved] = useState(readSave);
+  const [onlineSaved] = useState(readOnlineSave);
   const [names, setNames] = useState([
     localStorage.nickname || "Player 1",
     "",
@@ -201,6 +210,25 @@ export function Lobby({ config, setConfig, join, enter, busy }) {
           {joining ? "Create a new room" : "Join with a code"}
           <ArrowRight />
         </button>
+        {onlineSaved && (joining || mode === "create") && (
+          <button
+            className="resume"
+            type="button"
+            onClick={() => {
+              localStorage.nickname = (names[0].trim() || "Player 1");
+              localStorage.ludoFace = avatar;
+              join({
+                type: "resume",
+                code: onlineSaved.code,
+                name: names[0].trim() || "Player 1",
+                face: avatar,
+              });
+            }}
+          >
+            <History />
+            Rejoin room · #{onlineSaved.code}
+          </button>
+        )}
         {saved && !joining && mode !== "create" && (
           <button className="resume" type="button" onClick={() => enter(saved)}>
             <History />

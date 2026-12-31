@@ -65,6 +65,20 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onJoin }) {
     if (socket.current?.readyState === 1)
       socket.current.send(JSON.stringify({ type, ...data }));
   }
+  function roomToken(code) {
+    return (
+      sessionStorage.getItem("room-" + code) ||
+      localStorage.getItem("room-" + code)
+    );
+  }
+  function saveRoomToken(code, token) {
+    sessionStorage.setItem("room-" + code, token);
+    localStorage.setItem("room-" + code, token);
+  }
+  function clearRoomToken(code) {
+    sessionStorage.removeItem("room-" + code);
+    localStorage.removeItem("room-" + code);
+  }
   function connect(options, attempt = 0) {
     clearTimeout(retry.current);
     if (!attempt) {
@@ -89,10 +103,7 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onJoin }) {
     }
     s.onopen = () => {
       if (socket.current !== s) return;
-      const token =
-        options.type !== "create"
-          ? sessionStorage.getItem("room-" + options.code)
-          : null;
+      const token = options.type !== "create" ? roomToken(options.code) : null;
       send(options.type, { ...options, token });
     };
     s.onmessage = (e) => {
@@ -121,7 +132,7 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onJoin }) {
         }
       });
       current = r;
-      sessionStorage.setItem("room-" + r.code, r.token);
+      saveRoomToken(r.code, r.token);
       setBusy(false);
       setRecovering(false);
       setRoom({
@@ -137,7 +148,7 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onJoin }) {
         if (current) onDrop(current.code);
         return fail("This seat is open in another tab.");
       }
-      const canRetry = current?.g || attempt;
+      const canRetry = current?.g || attempt || roomToken(options.code);
       if (!canRetry || (!current && attempt >= 5)) {
         if (current) onDrop(current.code);
         return fail("Connection lost. Try joining again.");
@@ -147,7 +158,11 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onJoin }) {
       retry.current = setTimeout(
         () =>
           connect(
-            { type: "resume", code: current?.code || options.code },
+            {
+              type: "resume",
+              code: current?.code || options.code,
+              ...(current ? { name: options.name, face: options.face } : {}),
+            },
             count,
           ),
         Math.min(4000, 500 * 2 ** (count - 1)),
@@ -156,6 +171,10 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onJoin }) {
   }
   function leave() {
     clearTimeout(retry.current);
+    const code =
+      localStorage.getItem("ludo.lastRoom") ||
+      sessionStorage.getItem("ludo.lastRoom");
+    if (code) clearRoomToken(code);
     send("leave");
     socket.current?.close();
     socket.current = null;

@@ -30,6 +30,7 @@ SITES=(
 SITE_FILTER=""
 MODE="run"
 NO_DOWNLOAD=0
+VERIFY_OTP=""
 
 log()  { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 warn() { printf '[%s] ! %s\n' "$(date +%H:%M:%S)" "$*" >&2; }
@@ -308,16 +309,21 @@ download_post() {
 }
 
 crawl_site() {
-  local pid price kind verdict file oid
+  local pid price kind verdict file oid prev="$STATE_DIR/$S_KEY.prev.tsv"
   S_REFERER="$S_HOME"
-  mkdir -p "$S_OUT"
+  [ "$NO_DOWNLOAD" -eq 1 ] || mkdir -p "$S_OUT"
+  [ -f "$S_RUN" ] && cp "$S_RUN" "$prev" || : > "$prev"
   : > "$S_RUN"
   resolve_fanid
 
   local skipped=0 claimed=0 protected=0 failed=0 accessible=0
-  [ "$NO_DOWNLOAD" -eq 1 ] || mkdir -p "$S_OUT"
   while IFS=$'\t' read -r pid price kind; do
     [ -n "$pid" ] || continue
+    if [ "$NO_DOWNLOAD" -eq 1 ] && grep -qF "$pid	accessible	" "$prev"; then
+      accessible=$((accessible + 1))
+      printf '%s\taccessible\tunlocked\n' "$pid" >> "$S_RUN"
+      continue
+    fi
     if [ "$NO_DOWNLOAD" -eq 0 ] && local_file "$pid"; then
       skipped=$((skipped + 1))
       printf '%s\tskipped\t%s\n' "$pid" "$(ls "$S_OUT/$pid".* 2>/dev/null | head -1)" >> "$S_RUN"
@@ -473,7 +479,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --site) SITE_FILTER="$2"; shift 2 ;;
     --no-download) NO_DOWNLOAD=1; shift ;;
-    run|trigger|verify|crawl|discover) MODE="$1"; shift ;;
+    verify) MODE="$1"; shift; if [[ "${1:-}" =~ ^[0-9]{4,8}$ ]]; then VERIFY_OTP="$1"; shift; fi ;;
+    run|trigger|crawl|discover) MODE="$1"; shift ;;
     -h|--help) usage; exit 0 ;;
     *) MODE="$1"; shift ;;
   esac
@@ -495,12 +502,11 @@ case "$MODE" in
     echo "Enter OTP when ready: ./audit_unlock.sh verify <OTP> --site $SITE_FILTER"
     ;;
   verify)
-    OTP="${1:-}"
+    OTP="$VERIFY_OTP"
     if [ -z "$OTP" ]; then usage; exit 1; fi
     for line in "${SITES[@]}"; do
       [ -z "$SITE_FILTER" ] || [ "$SITE_FILTER" = "${line%%|*}" ] || continue
       parse_site "$line"
-      [ -f "$S_VERIFIED" ] && { log "[$S_KEY] already verified"; continue; }
       verify_otp "$OTP"
     done
     ;;

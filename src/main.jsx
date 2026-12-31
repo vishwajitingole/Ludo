@@ -27,7 +27,7 @@ import {
   stopSounds,
   setSoundsEnabled,
 } from "./sounds";
-import { Lobby, saveKey } from "./Lobby";
+import { Lobby, saveKey, onlineSaveKey } from "./Lobby";
 import { Dice, splat, clearThrows } from "./effects";
 import { Match, Stats } from "./Match";
 import { Speakers } from "./Voice";
@@ -102,6 +102,8 @@ function App() {
     stopSounds();
   }
   function leave() {
+    localStorage.removeItem(onlineSaveKey);
+    localStorage.removeItem("ludo.lastRoom");
     connection.leave();
     reset();
   }
@@ -141,6 +143,42 @@ function App() {
       return () => clearTimeout(timer);
     }
   }, [g, dialog]);
+
+  useEffect(() => {
+    try {
+      if (room?.code && room?.g?.winner == null)
+        localStorage.setItem(
+          onlineSaveKey,
+          JSON.stringify({
+            code: room.code,
+            n: room.n,
+            goal: room.goal,
+            i: room.i,
+          }),
+        );
+      else if (room?.code && room?.g?.winner != null)
+        localStorage.removeItem(onlineSaveKey);
+    } catch {}
+  }, [room?.code, room?.n, room?.goal, room?.i, room?.g?.winner]);
+
+  useEffect(() => {
+    if (room?.code) localStorage.setItem("ludo.lastRoom", room.code);
+  }, [room?.code]);
+
+  useEffect(() => {
+    if (room || !invite) return;
+    const saved = readOnlineSave();
+    const token =
+      localStorage.getItem("room-" + invite) ||
+      sessionStorage.getItem("room-" + invite);
+    if (saved?.code !== invite || !token) return;
+    connection.connect({
+      type: "resume",
+      code: invite,
+      name: localStorage.nickname || "Player 1",
+      face: Number(localStorage.ludoFace) || 0,
+    });
+  }, []);
   useEffect(() => setSoundsEnabled(sound), [sound]);
   useEffect(() => {
     const before = prior.current;
