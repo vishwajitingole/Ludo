@@ -30,7 +30,7 @@ The die tumbles for two seconds before revealing the result. Roll a six to leave
 
 Stars protect all pawns on that square. Landing on opponents on other shared squares returns them to base. Sixes, captures and exact finishes give another roll. A third consecutive six ends your turn. Open Stats for rolls, sixes, captures and the last six moves.
 
-Online, you have 30 seconds to roll or choose between moves. After that, the server plays the action for you. A bot covers disconnected seats. The browser retries interrupted matches automatically with the microphone off. You can also rejoin the same room from the original tab. The host can start a rematch after a win.
+Online, you have 30 seconds to roll or choose between moves. After that, the server plays the action for you. A bot covers disconnected seats. The browser retries interrupted matches automatically with the microphone off. Use Rejoin room in the lobby or reopen the invite in the same browser profile to reclaim your seat. Keep your site data intact. If everyone leaves an unfinished match, the server pauses it for up to 10 minutes. Rooms live in memory and do not survive a server restart. The host can start a rematch after a win.
 
 On smaller phones, tap **Players** to open the player list. Tap the tomato beside a player to throw it at them. Everyone sees the splat on the target’s avatar. The target also gets a half-second red splash over their screen. Local pass-and-play shows it on the shared screen.
 

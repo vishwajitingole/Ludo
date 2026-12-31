@@ -26,7 +26,7 @@ function starPoints(r) {
 
 // The same layout drives the solid board, screen-space avatar anchors, move
 // coordinates, and the canvas fallback on phones without a WebGL context.
-export function layout(n, solid) {
+export function layout(n, solid, safeStars=true) {
   const extended = n > 4,
     N = Math.max(n, 4),
     size = extended ? 20.4 : 15.95;
@@ -169,7 +169,7 @@ export function layout(n, solid) {
       for (const k of [-1, 0, 1]) {
         const x = -R + j,
           launch = j === 1 && k === -1,
-          safe = j === 2 && k === 1,
+          safe = safeStars && j === 2 && k === 1,
           arrow = !j && !k;
         const tint = launch || (!k && j) ? col : "#f7faff";
         tiles.push({

@@ -6,7 +6,12 @@ import tomato from "./public/tomatosquish.mp3";
 import joined from "./public/joined.mp3";
 import { unlock } from "./audio";
 
-const files = { dice, capture, home, victory, tomato, joined };
+import egg from "./public/egg.wav";
+import slipper from "./public/slipper.wav";
+import flowers from "./public/flowers.wav";
+import heart from "./public/heart.wav";
+import water from "./public/water.wav";
+const files = { egg,slipper,flowers,heart,water, dice, capture, home, victory, tomato, joined };
 const buffers = new Map();
 const playing = new Set();
 let enabled = true,
@@ -48,7 +53,7 @@ export async function playSound(key, delayMs = 0) {
   const context = unlock();
   const at = context.currentTime + delayMs / 1000;
   // Tomatoes and join tunes overlap turns instead of replacing them.
-  const isTurn = key !== "tomato" && key !== "joined";
+  const isTurn = ["dice","capture","home","victory"].includes(key);
   if (isTurn) {
     turnSound?.stop();
     turnSound = null;
@@ -64,7 +69,7 @@ export async function playSound(key, delayMs = 0) {
   gain.gain.value =
     key === "victory"
       ? 0.45
-      : key === "tomato" || key === "joined"
+      : !isTurn
         ? 0.5
         : 0.65;
   src.connect(gain).connect(context.destination);

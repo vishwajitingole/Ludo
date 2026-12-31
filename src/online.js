@@ -2,6 +2,7 @@ import { useRef, useState, useEffect } from "react";
 import { hear, mute, talk, silenceVoice } from "./audio";
 
 export function useOnline({ setRoom, toast, onDrop, onThrow, onJoin }) {
+  const [ping,setPing]=useState(null);
   const socket = useRef(),
     retry = useRef(),
     listening = useRef(true);
@@ -91,7 +92,7 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onJoin }) {
     );
     socket.current = s;
     s.binaryType = "arraybuffer";
-    let current;
+    let current, pulse;
     const limit = setTimeout(() => s.close(), 7000);
     function fail(reason) {
       socket.current = null;
@@ -103,7 +104,8 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onJoin }) {
     }
     s.onopen = () => {
       if (socket.current !== s) return;
-      const token = options.type !== "create" ? roomToken(options.code) : null;
+      const token = options.recovery || (options.type !== "create" ? roomToken(options.code) : null);
+ pulse=setInterval(()=>{if(socket.current===s)send("ping",{time:Date.now()})},5000);
       send(options.type, { ...options, token });
     };
     s.onmessage = (e) => {
@@ -114,9 +116,10 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onJoin }) {
       }
       const r = JSON.parse(e.data);
       clearTimeout(limit);
+      if(r.pong)return setPing(Date.now()-r.pong);
       if (r.error) return fail(r.error);
       if (r.joined != null) return onJoin();
-      if (r.to != null) return onThrow(r.from, r.to, r.to === current?.i);
+      if (r.to != null) return onThrow(r.from, r.to, r.to === current?.i,r.item);
       if (r.reaction) return showBubble(r.from, r.reaction);
       r.players.forEach((p, i) => {
         if (!p || p.bot) clearBubble(i);
@@ -131,8 +134,13 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onJoin }) {
           setMutedPlayers(mutedRef.current);
         }
       });
+      if(current&&r.messages?.length&&r.messages.at(-1)?.id!==current.messages?.at(-1)?.id){
+ const m=r.messages.at(-1);toast(m.name+": "+m.text)
+ }
+      if (!current && options.type === "resume" && r.g?.winner === null)
+        toast("Welcome back! You’re in control again.");
       current = r;
-      saveRoomToken(r.code, r.token);
+      if(r.token) saveRoomToken(r.code, r.token);
       setBusy(false);
       setRecovering(false);
       setRoom({
@@ -141,9 +149,11 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onJoin }) {
       });
     };
     s.onclose = (event) => {
+ clearInterval(pulse);
       clearTimeout(limit);
       if (socket.current !== s) return;
       resetParticipants();
+      if([4003,4004].includes(event.code)){if(current)onDrop(current.code);return fail(event.code===4003?"Removed by the host":"Room closed")}
       if (event.code === 4001) {
         if (current) onDrop(current.code);
         return fail("This seat is open in another tab.");
@@ -159,7 +169,7 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onJoin }) {
         () =>
           connect(
             {
-              type: "resume",
+              type: options.type==="watch"?"watch":"resume",
               code: current?.code || options.code,
               ...(current ? { name: options.name, face: options.face } : {}),
             },
@@ -169,11 +179,8 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onJoin }) {
       );
     };
   }
-  function leave() {
+  function leave(code) {
     clearTimeout(retry.current);
-    const code =
-      localStorage.getItem("ludo.lastRoom") ||
-      sessionStorage.getItem("ludo.lastRoom");
     if (code) clearRoomToken(code);
     send("leave");
     socket.current?.close();
@@ -229,7 +236,7 @@ export function useOnline({ setRoom, toast, onDrop, onThrow, onJoin }) {
     }
   }
   return {
-    connect,
+    ping,connect,
     send,
     leave,
     busy,

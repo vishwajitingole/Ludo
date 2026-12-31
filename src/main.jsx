@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Volume2,
+  Settings,Volume2,
   VolumeX,
   CircleHelp,
   LogOut,
@@ -27,12 +27,14 @@ import {
   stopSounds,
   setSoundsEnabled,
 } from "./sounds";
-import { Lobby, saveKey, onlineSaveKey } from "./Lobby";
+import { Lobby, saveKey, onlineSaveKey, readOnlineSave } from "./Lobby";
 import { Dice, splat, clearThrows } from "./effects";
 import { Match, Stats } from "./Match";
 import { Speakers } from "./Voice";
 import { useOnline } from "./online";
 import "./style.css";
+import {Extras,remember} from "./Extras";
+if("serviceWorker" in navigator && import.meta.env.PROD)navigator.serviceWorker.register("/sw.js").catch(()=>{});
 
 const preview = Array.from({ length: 7 }, (_, n) => start(n));
 const invite = new URLSearchParams(location.search).get("room") || "";
@@ -58,6 +60,15 @@ function Sky() {
   );
 }
 function App() {
+  const [prefs,setPrefs]=useState(()=>{
+ const defaults={theme:"cosmic",celebration:"confetti",item:"tomato"};
+ try{return {...defaults,...JSON.parse(localStorage.ludoPrefs||"{}")}}catch{return defaults}
+ });
+ function update(patch){
+ const next={...prefs,...patch};setPrefs(next);localStorage.ludoPrefs=JSON.stringify(next)
+ }
+ const [tab,setTab]=useState("Profile");
+ function panel(t){setTab(t);setDialog("Game settings")}
   const [config, setConfig] = useState({
     n: 4,
     mode: invite ? "join" : "bot",
@@ -65,6 +76,7 @@ function App() {
     code: invite,
     avatar: Number(localStorage.ludoFace) || 0,
   });
+  const [localDeadline,setLocalDeadline]=useState(null);
   const [room, setRoom] = useState(null),
     [dialog, setDialog] = useState(""),
     [flat, setFlat] = useState(false);
@@ -101,22 +113,48 @@ function App() {
     clearThrows();
     stopSounds();
   }
+  useEffect(()=>{
+ if(ended){try{remember(room)}catch{toast("Match history storage full")}}
+ },[ended,g?.id]);
+ useEffect(()=>{
+ if(!g || ended || !my || room.shared || g.die || g.rollEndsAt)return;
+ if(prefs.vibrate)navigator.vibrate?.(80);
+ if(prefs.notify&&document.hidden&&window.Notification?.permission==="granted"){
+ navigator.serviceWorker?.getRegistration().then(reg=>{
+ if(reg) return reg.showNotification("Your turn in LudoPop",{body:"Roll the dice",tag:"ludo-turn"});
+ new Notification("Your turn in LudoPop")
+ }).catch(()=>{})
+ }
+ },[g?.turn,g?.count,g?.rollEndsAt,g?.die]);
   function leave() {
-    localStorage.removeItem(onlineSaveKey);
-    localStorage.removeItem("ludo.lastRoom");
-    connection.leave();
+    const url = new URL(location.href);
+    if (url.searchParams.has("room")) {
+      url.searchParams.delete("room");
+      history.replaceState(history.state, "", url);
+    }
+    if (online) {
+      const keepSeat = g && !ended;
+      if (room.i>=0 && !keepSeat && readOnlineSave()?.code === online)
+        localStorage.removeItem(onlineSaveKey);
+      connection.leave(keepSeat || room.i<0 ? null : online);
+    }
     reset();
   }
   function play(k) {
     if (online) return connection.send("play", { k, revision: room.revision });
     const next = structuredClone(g);
-    if (requestPlay(next, k)) setRoom({ ...room, g: next });
+    if (requestPlay(next, k)){
+ const scores=[...(room.scores||Array(room.n).fill(0))];
+ if(next.winner!=null&&next.rules?.tournament)scores[next.rules.teams?next.winner%2:next.winner]++;
+ setRoom({ ...room, scores,g: next });
+ }
   }
   function rematch() {
     if (online) return connection.send("start");
-    setRoom({ ...room, g: start(room.n, room.goal) });
+    setRoom({ ...room,scores:room.scores?.some(v=>v>=3)?Array(room.n).fill(0):room.scores,g: start(room.n, room.goal,g.rules) });
   }
   useEffect(() => {
+    setLocalDeadline(null);
     if (!g || online) return;
     try {
       if (ended) localStorage.removeItem(saveKey);
@@ -135,6 +173,11 @@ function App() {
       );
       return () => clearTimeout(timer);
     }
+    if(my && forced===null && !ended && !dialog && g.rules?.seconds && (g.rules.seconds!==30 || config.rules?.timed)){
+ setLocalDeadline(Date.now()+g.rules.seconds*1000);
+ const timer=setTimeout(()=>play(cpu(g)),g.rules.seconds*1000);
+ return ()=>clearTimeout(timer)
+ }
     if ((!my || forced !== null) && !ended && !dialog) {
       const timer = setTimeout(
         () => play(forced ?? cpu(g)),
@@ -146,7 +189,8 @@ function App() {
 
   useEffect(() => {
     try {
-      if (room?.code && room?.g?.winner == null)
+      if(room?.i===-1)return;
+      if (room?.code && room.g && room.g.winner == null)
         localStorage.setItem(
           onlineSaveKey,
           JSON.stringify({
@@ -156,22 +200,18 @@ function App() {
             i: room.i,
           }),
         );
-      else if (room?.code && room?.g?.winner != null)
+      else if (room?.code && room.g?.winner != null && readOnlineSave()?.code === room.code)
         localStorage.removeItem(onlineSaveKey);
     } catch {}
   }, [room?.code, room?.n, room?.goal, room?.i, room?.g?.winner]);
 
   useEffect(() => {
-    if (room?.code) localStorage.setItem("ludo.lastRoom", room.code);
-  }, [room?.code]);
-
-  useEffect(() => {
     if (room || !invite) return;
-    const saved = readOnlineSave();
+    // Each room has its own seat key, even after another match was saved.
     const token =
       localStorage.getItem("room-" + invite) ||
       sessionStorage.getItem("room-" + invite);
-    if (saved?.code !== invite || !token) return;
+    if (!token) return;
     connection.connect({
       type: "resume",
       code: invite,
@@ -213,7 +253,7 @@ function App() {
   }
   return (
     <div
-      onClick={enableAudio}
+      data-theme={prefs.theme} onClick={enableAudio}
       onPointerDown={enableAudio}
       onKeyDown={enableAudio}
     >
@@ -224,7 +264,7 @@ function App() {
           Ludo<b>Pop</b>
         </div>
         {online && <Speakers room={room} connection={connection} />}
-        <nav>
+        <nav><button title="Game settings" onClick={()=>panel(online?"Room":"Profile")}><Settings/></button>
           <button
             className="camera"
             title={flat ? "3D view" : "Top view"}
@@ -263,10 +303,10 @@ function App() {
               my &&
               forced === null &&
               !ended &&
-              !connection.recovering &&
+              !room?.players[room.i]?.afk && !connection.recovering &&
               !dialog
             }
-            onMove={play}
+            onMove={k=>{if(!prefs.confirm||confirm("Move pawn "+(k+1)+"?"))play(k)}}
             flat={flat}
             room={room}
             avatar={config.avatar}
@@ -276,17 +316,17 @@ function App() {
         <aside className={room ? "playing" : "lobby"}>
           {room ? (
             <Match
-              room={room}
+              room={online?room:{...room,deadline:localDeadline}}
               connection={connection}
               toast={toast}
               autoMoving={forced !== null}
               play={play}
               rematch={rematch}
-              stats={() => setDialog("Match stats")}
+              item={prefs.item} celebration={prefs.celebration} openPanel={panel} stats={() => setDialog("Match stats")}
             />
           ) : (
             <Lobby
-              config={config}
+              config={{...config,openRules:()=>panel("Rules")}}
               setConfig={setConfig}
               join={connection.connect}
               enter={setRoom}
@@ -310,8 +350,15 @@ function App() {
               <X />
             </button>
             <h2>{dialog}</h2>
-            {dialog === "Leave game?" ? (
+            {dialog==="Game settings"?<Extras initial={tab} {...{room,connection,config,setConfig,prefs,update,toast}} close={()=>setDialog("")}/>:dialog === "Leave game?" ? (
               <>
+                {online && room.i>=0 && g && !ended && (
+                  <p>
+                    A bot will play for you. Rejoin room #{online} in this
+                    browser while the match is active. Empty rooms pause for
+                    up to 10 minutes.
+                  </p>
+                )}
                 {!online && !ended && (
                   <p>
                     Your progress is saved on this device. Resume from the lobby
@@ -345,10 +392,10 @@ function App() {
                 </p>
                 <p>
                   Choose Local to share a screen. Online, the game plays for you
-                  after 30 seconds per roll or move.
+                  after the turn timer expires. Check Rules for custom settings.
                 </p>
                 <p>
-                  Tap 🍅 to splat a rival. In Online rooms tap Unmute mic to
+                  Use Throws to choose an item, then tap its icon next to a player. In Online rooms tap Unmute mic to
                   speak, then Mute mic to stop. Headphones control incoming
                   voices. A green waveform marks a speaker. Tap your mic badge
                   to toggle it, or tap another player’s badge to mute them just

@@ -1,5 +1,5 @@
 import React from "react";
-import { colors, ROLL_MS } from "./game";
+import { colors, throws, ROLL_MS } from "./game";
 import { playSound } from "./sounds";
 export function Dice({ value = 5 }) {
   return (
@@ -51,7 +51,7 @@ function redScreen(layer) {
   layer.append(screen);
   setTimeout(() => screen.remove(), 500);
 }
-export function splat(from, to, hitMe) {
+export function splat(from, to, hitMe,item="tomato") {
   let rect = (i) => {
       const badge = document
         .getElementById("seat" + i)
@@ -73,7 +73,7 @@ export function splat(from, to, hitMe) {
   document.body.append(layer);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const impactMs = 540;
-  playSound("tomato", impactMs);
+  playSound(item, impactMs);
   function fx(char, x, y, frames, ms, size) {
     let el = document.createElement("span");
     el.className = "fx";
@@ -92,7 +92,7 @@ export function splat(from, to, hitMe) {
     dx = b.x - a.x;
   if (!reduced)
     fx(
-      "🍅",
+      throws[item],
       a.x,
       a.y,
       [
@@ -113,6 +113,15 @@ export function splat(from, to, hitMe) {
   setTimeout(() => {
     if (!layer.isConnected) return;
     setTimeout(() => layer.remove(), 1250);
+    if(item!=="tomato"){
+ const particle={egg:"🍳",slipper:"💥",heart:"💕",flowers:"🌸",water:"💦"}[item];
+ fx(particle,b.x,b.y,[{transform:"scale(1.6)"},{transform:"scale(2.4)",opacity:0}],900);
+ if(!reduced)for(let i=0;i<9;i++){
+ const a=2*Math.PI*i/9;
+ fx(particle,b.x,b.y,[{transform:"scale(.5)"},{transform:"translate("+Math.cos(a)*85+"px,"+Math.sin(a)*85+"px) scale(.35)",opacity:0}],700)
+ }
+ return
+ }
     if (hitMe) redScreen(layer);
     // Stamp the target's face on every board, even when game sound is muted.
     fx(
@@ -179,6 +188,8 @@ export function Celebration() {
         <span
           key={i}
           style={{
+            "--dx": Math.cos(i*2.4)*(50+i%11*12)+"px",
+            "--dy": Math.sin(i*2.4)*(50+i%11*12)+"px",
             left: ((i * 37) % 100) + "%",
             backgroundColor: colors[i % 6],
             animationDelay: (i % 13) * 0.14 + "s",

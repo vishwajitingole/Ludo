@@ -9,7 +9,7 @@ const browser = await chromium.launch({
     "--use-fake-ui-for-media-stream",
   ],
 });
-const url = "http://127.0.0.1:3099/";
+const url = "http://127.0.0.1:" + (process.env.PORT || 3099) + "/";
 try {
   let a = await browser.newPage({ viewport: { width: 1280, height: 800 } }),
     b = await browser.newPage({
@@ -81,6 +81,15 @@ try {
     });
   }
   let click = (p, t) => p.getByText(t, { exact: true }).first().click();
+  // A shared invite can be the player's first visit, with no saved room.
+  const guest = await browser.newPage();
+  const inviteErrors = [];
+  guest.on("pageerror", (error) => inviteErrors.push(error));
+  await guest.goto(url + "?room=123456");
+  assert.deepEqual(inviteErrors, []);
+  assert.equal(await guest.getByPlaceholder("6-digit code").inputValue(), "123456");
+  assert.ok(await guest.getByRole("button", { name: "Join room" }).isVisible());
+  await guest.close();
   await a.goto(url);
   await a.waitForTimeout(850);
   await a.screenshot({ path: "/tmp/ludo.png" });

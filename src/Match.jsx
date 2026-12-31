@@ -1,3 +1,4 @@
+import {mvp} from "./Extras";
 import React, { useState, useEffect } from "react";
 import {
   BarChart3,
@@ -13,7 +14,7 @@ import {
   Flag,
   Clock3,
 } from "lucide-react";
-import { seat, colors, home, reactions } from "./game";
+import { seat, colors, home, reactions, throws } from "./game";
 import { VoiceButton, micState } from "./Voice";
 import { faces } from "./Lobby";
 import { Dice, RollDie, splat, Celebration } from "./effects";
@@ -25,7 +26,7 @@ function Clock({ deadline }) {
     return () => clearInterval(timer);
   }, []);
   const seconds = Math.min(
-    30,
+    60,
     Math.max(0, Math.ceil((deadline - time) / 1000)),
   );
   return (
@@ -48,7 +49,7 @@ export function Stats({ room }) {
             <th>Player</th>
             <th>Rolls</th>
             <th>Sixes</th>
-            <th>Taken</th>
+            <th>Taken</th><th>Luck</th>
             <th>Home</th>
           </tr>
         </thead>
@@ -62,12 +63,13 @@ export function Stats({ room }) {
               </th>
               <td>{s.rolls}</td>
               <td>{s.sixes}</td>
-              <td>{s.captures}</td>
+              <td>{s.captures}</td><td>{Math.round(100*s.sixes/(s.rolls||1))}%</td>
               <td>{home(g, i)}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      <p>Luck is the percentage of rolls that were sixes.</p>
       <h3>Recent moves</h3>
       {g.history.length === 0 && (
         <p>Moves will appear here after the first roll.</p>
@@ -86,6 +88,7 @@ export function Stats({ room }) {
 }
 function Tools({ room, connection, toast }) {
   const { listen, toggleListen, toggleMic, pending, recovering } = connection;
+  if(room.i===-1)return <p>Watching #{room.code} · Read only</p>;
   const mic = room.players[room.i].mic && !recovering;
   return (
     <div className="tools">
@@ -133,7 +136,7 @@ export function Match({
   play,
   autoMoving,
   rematch,
-  stats,
+  stats,item,celebration,openPanel,
 }) {
   const { code, g, goal, players, i: me, shared, host } = room;
   const { send, recovering } = connection;
@@ -147,12 +150,13 @@ export function Match({
   const title = waiting
     ? "Waiting room"
     : ended
-      ? current + " wins!"
+      ? (g.rules?.teams?"Team "+(g.winner%2+1):players[g.winner].name) + " wins!"
       : my && !shared
         ? "Your turn"
         : current + "’s turn";
   const player = shared ? g.turn : me;
   function detail() {
+    if(players[me]?.afk)return "A bot is playing for you";
     if (autoMoving) return "Rolled " + g.roll + " · Only one move";
     if (g.event === "No move") {
       const last = g.history[0];
@@ -169,7 +173,8 @@ export function Match({
   }
   return (
     <>
-      {ended && <Celebration />}
+      {ended && celebration!=="off" && <div className={"party-"+celebration}><Celebration /></div>}
+ {code&&<div className="signal">{recovering?"Offline":connection.ping==null?"Connected":connection.ping+" ms"} · {room.watching} watching {!waiting&&players[me]?.afk&&<button onClick={()=>send("back")}>Take back control</button>}</div>}
       {code && <Tools room={room} connection={connection} toast={toast} />}
       <div className="matchbar">
         <span>
@@ -185,7 +190,7 @@ export function Match({
               setRoster(!roster);
             }}
           >
-            Players 🍅
+            Players {throws[item]}
           </button>
         )}
         {room.deadline && !recovering && <Clock deadline={room.deadline} />}
@@ -195,7 +200,7 @@ export function Match({
             Stats
           </button>
         )}
-        {code && (
+        {code && me>=0 && (
           <button
             disabled={recovering}
             aria-expanded={chat}
@@ -242,7 +247,7 @@ export function Match({
             style={{ "--color": colors[seat(i, room.n)] }}
           >
             <div className="player-face">
-              <strong>{p ? faces[p.face] : "＋"}</strong>
+              <strong>{p?.photo?<img className="portrait" src={p.photo} alt={p.name}/>:p ? faces[p.face] : "＋"}</strong>
               {code && p && !p.bot && (
                 <VoiceButton room={room} connection={connection} i={i} />
               )}
@@ -252,11 +257,13 @@ export function Match({
                 title={p?.name}
                 className={i === me && !shared ? "my-name" : ""}
               >
-                {p?.name || "Open seat"}
+                {room.rules?.teams||g?.rules?.teams?"T"+(i%2+1)+" ":""}{g?.revenge?.[me]===i?"🎯 ":""}{p?.name || "Open seat"}
                 {i === me && !shared ? " (you)" : ""}
               </span>
               {i === me && !shared && <span className="self">You</span>}
-              {code && p && !p.bot && (
+              {p?.takeover && <Clock deadline={p.takeover}/>}
+ {p?.afk&&<em>AFK</em>}
+              {code && p && !p.bot && !p.offline && (
                 <em data-status={micState(connection, p, i)}>
                   {connection.mutedPlayers.has(i) &&
                   !connection.speaking[i] &&
@@ -274,27 +281,30 @@ export function Match({
                 {home(g, i)}/{goal}
               </small>
             )}
-            {p && i !== player && (
+            {p && me>=0 && i !== player && (
               <button
                 disabled={recovering}
                 className="tomato"
-                title={"Throw tomato at " + p.name}
+                title={"Throw "+item+" at " + p.name}
                 onClick={() => {
                   setRoster(false);
-                  code ? send("throw", { to: i }) : splat(player, i, shared);
+                  code ? send("throw", { to: i,item }) : splat(player, i, shared,item);
                 }}
               >
-                🍅
+                {throws[item]}
               </button>
             )}
           </div>
         ))}
       </div>
+      {ended&&<p>🏆 MVP · {players[mvp(g)].name}</p>}
+ {g?.rules?.tournament&&<p>{room.scores.some(s=>s>=3)?"Champion · "+(g.rules.teams?"Team "+(room.scores.indexOf(3)+1):players[room.scores.indexOf(3)].name):"First to 3"} · {room.scores.slice(0,g.rules.teams?2:g.n).join(" – ")}</p>}
+      <div className="extra-actions">{me>=0&&<button className="extras" onClick={()=>openPanel("Throws")}>{throws[item]} Throws</button>}<button className="extras" onClick={()=>openPanel(code?"Room":"Rules")}>{code?"Room & chat":"Game rules"}</button></div>
       {waiting || ended ? (
         <>
-          {!code || host === me ? (
+          {!code || host === me || (ended&&me>=0) ? (
             <button className="primary" disabled={recovering} onClick={rematch}>
-              {ended ? "Play again" : "Start game"}
+              {ended ? code?"Rematch · "+room.votes.length+"/"+room.connected.filter(Boolean).length:"Play again" : "Start game"}
             </button>
           ) : (
             <p>Waiting for the host…</p>
@@ -312,7 +322,7 @@ export function Match({
           <button
             className="primary roll"
             aria-busy={!!g.rollEndsAt}
-            disabled={recovering || !my || !!g.die || !!g.rollEndsAt}
+            disabled={recovering || players[me]?.afk || !my || !!g.die || !!g.rollEndsAt}
             onClick={() => play()}
           >
             <RollDie value={g.roll} rolling={!!g.rollEndsAt} />
